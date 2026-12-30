@@ -9,7 +9,8 @@
  *
  * It runs from the platform's start (app.json "autostart"), so a section is timed with the app closed too. Reads two
  * signals, the speed and the navigation's position; writes nothing to the car and sends nothing anywhere.
- * Tracking: tracker.js. The sections: zones.js (from the National Toll Administration's list).
+ * Tracking: tracker.js. The sections: zones.js (from the National Toll Administration's list). Fixed cameras:
+ * cameras.js, cameras_bg.js. The bar on the instrument cluster, over the phone's map when that is there: cluster.js.
  */
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +20,10 @@ const G = require('./kit/gauges');
 const { Tracker } = require('./tracker');
 const { Position } = require('./position');
 const { Demo } = require('./demo');
+const { CameraWatch } = require('./cameras');
+const { ClusterBar, view } = require('./cluster');
 const DATA = require('./zones');
+const CAMS = require('./cameras_bg');
 
 const W = 1600, H = 520;
 const GO = '#2fd27a';
@@ -56,7 +60,12 @@ async function background(bg) {
         limit: (z) => store.limits[z.id] || null,
         on: isOn,
     });
-    const self = { tr: make(), isOn, store, save, demo: demoOn(), speedSeen: false, gpsSeen: false, onZone: null };
+    const self = { tr: make(), isOn, store, save, demo: demoOn(), speedSeen: false, gpsSeen: false, onZone: null, cam: null };
+    const cams = new CameraWatch(CAMS.cameras);
+    const camera = (t) => { self.cam = settings.get('cameras') === false ? null : cams.alert(self.tr.v, t); };
+    const bar = new ClusterBar('avg_speed', log, () => ({ on: settings.get('cluster') !== false, place: settings.get('clusterPlace') }), process.env.CLUSTER_RENDER_SOCKET);
+    let barAt = 0;
+    const showBar = (t) => { camera(t); if (t - barAt < 400) return; barAt = t; try { bar.show(view(self.tr.state(t), self.cam)); } catch (e) { log.warn('cluster: ' + (e && e.message)); } };
     let demo = null, savedAt = 0, hadRun = false;
 
     const wire = () => {
@@ -84,6 +93,7 @@ async function background(bg) {
         if (!f || (field === 'rawPositionData' && pos.primary && Date.now() - pos.primary.at < 3000)) return;
         if (!self.gpsSeen) { self.gpsSeen = true; log.info('GPS: fix received (' + field + ')' + (f.heading === null ? ', no heading' : '')); }
         self.tr.fix(f, steady());
+        cams.fix(f, self.tr.v, steady());
     };
     const watch = (iface, inst, h) => Promise.resolve(signals.watch(iface, inst, h, log)).catch((e) => log.warn(iface + ': ' + (e && e.message || e)));
     if (signals && signals.watch) {
@@ -102,12 +112,14 @@ async function background(bg) {
             if (!demo) { demo = new Demo(DATA.zones); demo.n = 0; demo.t = t; }
             const x = demo.step(Math.min(1000, t - demo.t), self.tr.state(t));
             demo.t = t;
-            if (x.restart) { self.tr.reset(); return; }
+            if (x.restart) { self.tr.reset(); cams.reset(); return; }
             self.tr.speed(x.speed, t);
-            if (demo.n++ % 5 === 0) self.tr.fix(x.fix, t);
+            if (demo.n++ % 5 === 0) { self.tr.fix(x.fix, t); cams.fix(x.fix, x.speed, t); }
+            showBar(t);
             return;
         }
         self.tr.tick(t);
+        showBar(t);
         // the run kept on the unit, so a restart of the app inside a section doesn't lose its start
         const now = Date.now(), r = self.tr.save(t, now);
         if (r && now - savedAt >= SAVE_MS) { savedAt = now; hadRun = true; write(RUN, r); }
@@ -116,9 +128,10 @@ async function background(bg) {
     if (timer.unref) timer.unref();
     settings.onChange(() => {
         if (demoOn() === self.demo) return;
-        self.demo = demoOn(); demo = null; self.tr = make(); wire();
+        self.demo = demoOn(); demo = null; self.tr = make(); cams.reset(); wire();
     });
-    log.info(DATA.zones.length + ' sections (' + DATA.source + ', ' + DATA.date + ')');
+    bar.start();
+    log.info(DATA.zones.length + ' sections (' + DATA.source + ', ' + DATA.date + '), ' + CAMS.cameras.length + ' fixed cameras');
     return self;
 }
 
@@ -280,7 +293,7 @@ mgu.run({
         async function render() {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
             [drawSection, drawZones, drawHistory][page](cv, t);
-            G.frame(cv, t, TABS, page, [bg.demo && { text: 'DEMO' }]);
+            G.frame(cv, t, TABS, page, [bg.cam && { text: 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
             await ui.image('MAIN_GFX', cv);
         }
         const flip = (d) => () => { page = (page + d + TABS.length) % TABS.length; return render(); };

@@ -198,4 +198,66 @@ ok('the advice followed on a road with several limits ends inside', () => {
     assert(!x.over && x.avg > x.limit - 4, x.avg + ' of ' + x.limit);
 });
 
+const { CameraWatch } = require('../../apps/avg_speed/cameras');
+const CAMS = require('../../apps/avg_speed/cameras_bg').cameras;
+const bar = require('../../apps/avg_speed/cluster');
+
+/** past a point at kmh on heading h, off m to the side: the alerts, one a second */
+function pass(w, lat, lon, h, kmh, o) {
+    o = o || {};
+    const out = [], a = h * Math.PI / 180, k = 111195;
+    for (let d = -(o.before || 1500), i = 0; d < 500; d += kmh / 3.6, i++) {
+        const e = o.side || 0, y = Math.cos(a) * d - Math.sin(a) * e, x = Math.sin(a) * d + Math.cos(a) * e;
+        w.fix({ lat: lat + y / k, lon: lon + x / k / Math.cos(lat * Math.PI / 180), heading: null }, kmh, (o.t || 0) + i * 1000);
+        out.push([d, w.alert(kmh, (o.t || 0) + i * 1000)]);
+    }
+    return out;
+}
+
+ok('every camera is in Bulgaria, and warns from both ways along its road', () => {
+    CAMS.forEach((c) => {
+        assert(c[0] > 41.2 && c[0] < 44.3 && c[1] > 22.3 && c[1] < 28.7 && (c[2] === null || c[2] >= 20 && c[2] <= 140), String(c));
+        [0, 180].forEach((r) => {
+            const got = pass(new CameraWatch([c]), c[0], c[1], (c[3] || 0) + r, 90, { side: 8 });
+            const first = got.find((x) => x[1]);
+            assert(first && first[0] < -400 && first[0] > -520, c + ' ' + (first && first[0]));
+            assert(got.filter((x) => x[0] > 60).every((x) => !x[1]), 'still there after it');
+        });
+    });
+});
+
+ok('a camera on a crossing road, one 300 m to the side, one just passed: quiet', () => {
+    const c = [42.5, 24.5, 90, 0];
+    assert(pass(new CameraWatch([c]), 42.5, 24.5, 90, 90).every((x) => !x[1]));
+    assert(pass(new CameraWatch([c]), 42.5, 24.5, 0, 90, { side: 300 }).every((x) => !x[1] || x[0] < -600));
+    const w = new CameraWatch([c]);
+    pass(w, 42.5, 24.5, 0, 90);
+    assert(pass(w, 42.5, 24.5, 180, 90, { t: 90000, before: 600 }).every((x) => !x[1]));
+    const f = pass(new CameraWatch([c]), 42.5, 24.5, 0, 110).find((x) => x[1]);
+    assert(f[1].over && f[1].limit === 90);
+});
+
+ok('the position stops coming: the camera warning goes', () => {
+    const w = new CameraWatch([[42.5, 24.5, 90, 0]]);
+    w.fix({ lat: 42.4975, lon: 24.5, heading: 0 }, 60, 0);
+    assert(w.alert(60, 1000) && !w.alert(60, 7000));
+});
+
+ok('the bar: what it shows for each state', () => {
+    const z = { len: 10000 }, run = { mode: 'run', zone: z, limit: 140, local: 140, target: 138, avg: 143.2, hold: 126, slow: 14, left: 6000, done: 4000 };
+    assert.strictEqual(bar.view({ mode: 'idle' }, null), null);
+    assert.strictEqual(bar.view({ mode: 'near', m: 1100, zone: z, limit: 140 }, null), null);
+    const v = bar.view(run, null);
+    assert.deepStrictEqual([v.big, v.side, v.slow, v.left], ['144', 'Hold 126', '-14', '6.0 km']);
+    assert.strictEqual(bar.view(run, { limit: 90, m: 420, reach: 500, over: true }).kind, 'camera');
+    ['map', 'panel'].forEach((k) => assert.strictEqual(bar.draw(v, k).d.length, bar.SIZE[k][0] * bar.SIZE[k][1] * 4));
+});
+
+ok('whose layer is on the map, from the service\'s status text', () => {
+    const ours = 'layer 7 image of avg_speed on map, alert z 40: shown\n', theirs = 'layer 3 video of waze-on-cluster on map, content z 0: shown\n  30 fps\n';
+    assert.strictEqual(bar.othersOnMap('upload: cap 1\n' + theirs + ours, 'avg_speed'), true);
+    assert.strictEqual(bar.othersOnMap(ours + theirs.replace(': shown', ': stalled'), 'avg_speed'), false);
+    assert.strictEqual(bar.othersOnMap('target map: slot 0x1', 'avg_speed'), null);
+});
+
 console.log(n + ' checks passed');

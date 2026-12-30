@@ -9,6 +9,11 @@ shows your average so far, the speed to hold and how much to slow down so the se
   way and time left. Between sections, the next one ahead; after one, the result.
 - **Sections**: all 43 (86 directions). Change a section's limit with - / +, or switch it off.
 - **History**: the last 200 sections driven.
+- **On the instrument cluster**: a bar with the limit, your average, the speed to hold and the way left. With
+  *Maps on cluster* showing Waze, Google Maps or Apple Maps it lies over the top of the map; without a map it is a card
+  at the bottom. It shows from 1 km before a section to 20 s after it. Settings: on / off, left / centre / right.
+- **Fixed cameras**: 80 in Bulgaria, about 20 s ahead (300 m to 1 km), on the same bar and as a badge on the app's own
+  screen. Can be switched off.
 
 It runs from the head unit's start, so a section is timed with the app closed too. It aims 2 km/h under the limit
 (Settings). It never advises more than the limit where you are, and in a tunnel it carries on from the car's speed.
@@ -27,11 +32,19 @@ the app says "not timed". Stops at a rest area count as time.
   drives every part exactly at its sign. The authorities have not published how they set it for such sections.
 - The head unit has no internet connection of its own, so the list is built into the app. New sections need a new `zones.js`.
 
-Road course and limits: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
+## The cameras (`cameras_bg.js`)
+
+From OpenStreetMap, read 2026-12-22, by way of [SpeedCam](https://github.com/RomanZubriychuk/idrive7-speedcam). Not
+official and not complete, some without a known limit ("?" on the sign), and without a direction, so one for the other
+way warns too. No mobile cameras or police: Waze offers no feed an app like this may use, and its terms forbid taking
+the reports by automated means. What Waze draws itself still shows when its map is on the cluster.
+
+Road course, limits and cameras: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
 
 ## Not yet tried in a car
 
 Tested on a PC with made-up drives through all 86 directions (`node kit/tools/test_avg_speed.js`) and in the emulator.
+The bar was tested against a stand-in for the cluster-render service, not on a real cluster.
 Whether the navigation's position arrives as `position.js` expects, and "Open by itself at a section", need a real drive.
 The log says `GPS: fix received` once positions come.
 

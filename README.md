@@ -9,6 +9,10 @@ shows your average so far, the speed to hold and how much to slow down so the se
   way and time left. Between sections, the next one ahead; after one, the result.
 - **Sections**: all 43 (86 directions). Change a section's limit with - / +, or switch it off.
 - **History**: the last 200 sections driven.
+- **Instrument cluster**: the average, the speed to hold and the way left on a bar, over Waze or Google Maps while
+  [Maps on cluster](https://github.com/robertnisipeanu/idrive-apps) shows it there. Needs its `cluster-render`, which
+  the Store installs with the app.
+- **Fixed cameras**: 80 in Bulgaria from OpenStreetMap, on the same bar.
 
 It runs from the head unit's start, so a section is timed with the app closed too. It aims 2 km/h under the limit
 (Settings). It never advises more than the limit where you are, and in a tunnel it carries on from the car's speed.
@@ -42,9 +46,8 @@ An aid, not a measuring instrument. The signs count, and the road comes before t
 The app needs a head unit with the [MGU Store](https://github.com/robertnisipeanu/mgu-store) on it (or root access to
 put the Store there). The Store builds the app on the unit against the BMW SDK already there, so none is needed here.
 
-- **GitHub:** in the Store: **Sources > Add source**, enter `veselin-angelov/bmw-average-speed-bulgaria`, branch `main`, then install
-  *Average Speed*. New commits that change the app show up as updates.
-
+- **GitHub:** in the Store: **Sources > Add source**, enter `veselin-angelov/bmw-average-speed-bulgaria`, branch `main`,
+  then install *Average Speed*. New commits that change the app show up as updates.
 - **USB stick:** copy this whole folder onto a stick and plug it in. In the Store pick **All sources**, then install
   *Average Speed*.
 
@@ -57,4 +60,5 @@ Emulator on a PC (needs `oap-sdk/`, see idrive7-apps 3.1): `node kit/tools/emu.j
 ## Where it comes from
 
 `kit/` is the app kit of [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT, `LICENSE`; the parts
-under `kit/emu/web/gfx`, `kit/emu/wasm` and `kit/renderd` GPL-3.0-or-later). `zone-builder/` holds the scripts that made `zones.js`.
+under `kit/emu/web/gfx`, `kit/emu/wasm` and `kit/renderd` GPL-3.0-or-later). `apps/avg_speed/NOTICE` lists what the
+app itself takes from others (cluster-render's client, MPL-2.0; SpeedCam, MIT; OpenStreetMap, ODbL). `zone-builder/` holds the scripts that made `zones.js`.
