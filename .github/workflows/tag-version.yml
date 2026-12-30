@@ -1,0 +1,27 @@
+# A finished version: when "version" in apps/avg_speed/app.json on main has no tag yet, the tests run and
+# this commit is tagged vX.Y.Z. The MGU Store's Tags channel installs the highest tag.
+name: Tag version
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency: tag-version
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag a new version
+        run: |
+          version=$(node -p "require('./apps/avg_speed/app.json').version")
+          echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not x.y.z: $version"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "v$version is tagged already"
+            exit 0
+          fi
+          node kit/tools/test_avg_speed.js
+          git tag "v$version"
+          git push origin "v$version"

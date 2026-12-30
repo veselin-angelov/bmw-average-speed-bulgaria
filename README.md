@@ -61,7 +61,8 @@ Emulator on a PC (needs `oap-sdk/`, see idrive7-apps 3.1): `node kit/tools/emu.j
 
 - `main` is where the app is developed; it may hold changes not yet tried.
 - A tag `vX.Y.Z` is a finished version, the same number as `version` in `apps/avg_speed/app.json`. The Store's **Tags**
-  channel installs the highest one. To try what is being worked on, set the source's channel to branch `main`.
+  channel installs the highest one. GitHub sets the tag by itself when a new `version` reaches `main` and the tests pass
+  (`.github/workflows/tag-version.yml`), so the number is raised only when a version is finished. To try what is being worked on, set the source's channel to branch `main`.
 - No GitHub Releases: a built package contains BMW's SDK and must not be published.
 
 ## Where it comes from
