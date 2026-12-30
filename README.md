@@ -46,8 +46,8 @@ An aid, not a measuring instrument. The signs count, and the road comes before t
 The app needs a head unit with the [MGU Store](https://github.com/robertnisipeanu/mgu-store) on it (or root access to
 put the Store there). The Store builds the app on the unit against the BMW SDK already there, so none is needed here.
 
-- **GitHub:** in the Store: **Sources > Add source**, enter `veselin-angelov/bmw-average-speed-bulgaria`, branch `main`,
-  then install *Average Speed*. New commits that change the app show up as updates.
+- **GitHub:** in the Store: **Sources > Add source**, enter `veselin-angelov/bmw-average-speed-bulgaria`, channel
+  **Tags**, then install *Average Speed*. A new version tag shows up as an update.
 - **USB stick:** copy this whole folder onto a stick and plug it in. In the Store pick **All sources**, then install
   *Average Speed*.
 
@@ -56,6 +56,13 @@ First start: parked, Settings > Demo drive > On shows it working. Switch the dem
 on, nothing real is timed.
 
 Emulator on a PC (needs `oap-sdk/`, see idrive7-apps 3.1): `node kit/tools/emu.js avg_speed`.
+
+## Versions
+
+- `main` is where the app is developed; it may hold changes not yet tried.
+- A tag `vX.Y.Z` is a finished version, the same number as `version` in `apps/avg_speed/app.json`. The Store's **Tags**
+  channel installs the highest one. To try what is being worked on, set the source's channel to branch `main`.
+- No GitHub Releases: a built package contains BMW's SDK and must not be published.
 
 ## Where it comes from
 
