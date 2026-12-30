@@ -1,0 +1,60 @@
+# Average Speed for iDrive 7
+
+Bulgaria's average speed sections on the iDrive 7 screen: timing starts by itself at the first camera, and the app
+shows your average so far, the speed to hold and how much to slow down so the section ends inside the limit.
+
+## What it does
+
+- **Section**: the average so far, "Slow down -14 km/h, hold 126", what the section ends at if you change nothing, the
+  way and time left. Between sections, the next one ahead; after one, the result.
+- **Sections**: all 43 (86 directions). Change a section's limit with - / +, or switch it off.
+- **History**: the last 200 sections driven.
+
+It runs from the head unit's start, so a section is timed with the app closed too. It aims 2 km/h under the limit
+(Settings). It never advises more than the limit where you are, and in a tunnel it carries on from the car's speed.
+
+A section is only timed when you pass its **first** camera, as the real system does. Come on at a junction after it and
+the app says "not timed". Stops at a rest area count as time.
+
+## The zones (`zones.js`)
+
+- Which sections, and where their cameras are: the National Toll Administration's list and map of certified sections,
+  <https://bgtoll.bg/vaprosi-i-otgovori>, read 2026-12-30. 83 directions are certified; 3 wait for a re-check
+  (A2 Belokopitovo - Kaspichan both ways, A4 Momkovo - Svilengrad) and start switched off.
+- **The limits are not official.** The list gives none. They come from OpenStreetMap: 140 on motorways, 120 on the
+  Sofia northern bypass, the mapped signs on the other roads. Motorway limits under 100 are taken for roadworks and left out.
+- Where a section has several limits (a first-class road through villages) the app allows the average of a car that
+  drives every part exactly at its sign. The authorities have not published how they set it for such sections.
+- The head unit has no internet connection of its own, so the list is built into the app. New sections need a new `zones.js`.
+
+Road course and limits: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
+
+## Not yet tried in a car
+
+Tested on a PC with made-up drives through all 86 directions (`node kit/tools/test_avg_speed.js`) and in the emulator.
+Whether the navigation's position arrives as `position.js` expects, and "Open by itself at a section", need a real drive.
+The log says `GPS: fix received` once positions come.
+
+An aid, not a measuring instrument. The signs count, and the road comes before the screen.
+
+## Install
+
+The app needs a head unit with the [MGU Store](https://github.com/robertnisipeanu/mgu-store) on it (or root access to
+put the Store there). The Store builds the app on the unit against the BMW SDK already there, so none is needed here.
+
+- **GitHub:** in the Store: **Sources > Add source**, enter `veselin-angelov/bmw-average-speed-bulgaria`, branch `main`, then install
+  *Average Speed*. New commits that change the app show up as updates.
+
+- **USB stick:** copy this whole folder onto a stick and plug it in. In the Store pick **All sources**, then install
+  *Average Speed*.
+
+The Store fetches the GPU renderer and the controller gate it needs from idrive7-apps, one of its built-in sources.
+First start: parked, Settings > Demo drive > On shows it working. Switch the demo off again before you drive: while it is
+on, nothing real is timed.
+
+Emulator on a PC (needs `oap-sdk/`, see idrive7-apps 3.1): `node kit/tools/emu.js avg_speed`.
+
+## Where it comes from
+
+`kit/` is the app kit of [idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps) (MIT, `LICENSE`; the parts
+under `kit/emu/web/gfx`, `kit/emu/wasm` and `kit/renderd` GPL-3.0-or-later). `zone-builder/` holds the scripts that made `zones.js`.

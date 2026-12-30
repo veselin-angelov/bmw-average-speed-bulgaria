@@ -1,0 +1,53 @@
+{
+  "id": "avg_speed",
+  "title": "Average Speed",
+  "description": "Bulgaria's average speed sections: starts by itself at the first camera, shows your average so far and the speed that still ends the section inside the limit",
+  "texts": {
+    "zh-CN": {
+      "title": "区间测速",
+      "description": "保加利亚区间测速：驶过起点摄像头时自动开始，显示当前平均速度，以及到终点仍不超限所需的车速。"
+    }
+  },
+  "version": "0.1.0",
+  "vendor": "custom",
+  "loggingId": "OAB7",
+  "iconGlyph": "AVG",
+  "autostart": true,
+  "mguHmi": ["ID7"],
+  "requires": { "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "_instances": "Main_Instance",
+      "currentLocation": "rs",
+      "rawPositionData": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Average Speed",
+      "buttons": [
+        ["BTN_PAGE", "Next page"],
+        ["BTN_PREV", "Previous page"],
+        ["BTN_SETTINGS", "Settings"]
+      ]
+    }
+  ],
+  "settings": [
+    {"key": "margin", "label": "Aim this far under the limit", "type": "number", "unit": "km/h", "default": 2, "markDefault": true,
+     "steps": [0, 1, 2, 3, 4, 5, 7, 10]},
+    {"key": "openAtZone", "label": "Open by itself at a section (experimental)", "type": "bool", "default": false},
+    {"key": "theme", "label": "Colour theme", "type": "choice", "default": "m_tricolour",
+     "options": [["m_red", "M Red"], ["m_tricolour", "M Tricolour"], ["ice", "Ice White"], ["amber", "Night Amber"]]},
+    {"key": "layout", "label": "Screen layout", "type": "choice", "default": "full",
+     "options": [["full", "Full screen"], ["standard", "Standard"]]},
+    {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto",
+     "options": [["auto", "GPU 60 fps (default)"], ["software", "Software"]]},
+    {"key": "demo", "label": "Demo drive", "type": "choice", "default": "off",
+     "options": [["off", "Off"], ["on", "On (a made-up drive on the A1)"]]}
+  ]
+}
