@@ -11,7 +11,9 @@ shows your average so far, the speed to hold and how much to slow down so the se
 - **History**: the last 200 sections driven.
 - **On the instrument cluster**: a bar with the limit, your average, the speed to hold and the way left. With
   *Maps on cluster* showing Waze, Google Maps or Apple Maps it lies over the top of the map; without a map it is a card
-  at the bottom. It shows from 1 km before a section to 20 s after it. Settings: on / off, left / centre / right.
+  at the bottom. It shows from 1 km before a section to 20 s after it. The app's
+  **Cluster** page sets its size (50 to 160 %) and moves it, over the map and without one apart, with an example on the
+  cluster while the page is open; Settings has the same values, and on / off.
 - **Fixed cameras**: 80 in Bulgaria, about 20 s ahead (300 m to 1 km), on the same bar and as a badge on the app's own
   screen. Can be switched off.
 

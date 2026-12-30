@@ -250,7 +250,7 @@ ok('the bar: what it shows for each state', () => {
     const v = bar.view(run, null);
     assert.deepStrictEqual([v.big, v.side, v.slow, v.left], ['144', 'Hold 126', '-14', '6.0 km']);
     assert.strictEqual(bar.view(run, { limit: 90, m: 420, reach: 500, over: true }).kind, 'camera');
-    ['map', 'panel'].forEach((k) => assert.strictEqual(bar.draw(v, k).d.length, bar.SIZE[k][0] * bar.SIZE[k][1] * 4));
+    ['map', 'panel'].forEach((k) => assert.strictEqual(bar.draw(v, k).canvas.d.length, bar.SIZE[k][0] * bar.SIZE[k][1] * 4));
 });
 
 ok('whose layer is on the map, from the service\'s status text', () => {
@@ -258,6 +258,19 @@ ok('whose layer is on the map, from the service\'s status text', () => {
     assert.strictEqual(bar.othersOnMap('upload: cap 1\n' + theirs + ours, 'avg_speed'), true);
     assert.strictEqual(bar.othersOnMap(ours + theirs.replace(': shown', ': stalled'), 'avg_speed'), false);
     assert.strictEqual(bar.othersOnMap('target map: slot 0x1', 'avg_speed'), null);
+});
+
+ok('the bar stays on the screen at every size and place, and its picture has the layer\'s size', () => {
+    const app = require('../../apps/avg_speed/app.json'), steps = (k) => app.settings.find((s) => s.key === k);
+    ['map', 'panel'].forEach((k) => steps('barSize').steps.forEach((size) => [0, 2, 50, 98, 100].forEach((x) => [0, 4, 84, 100].forEach((y) => {
+        const r = bar.place(k, { size, [k]: { x, y } });
+        assert(r.x >= 0 && r.y >= 0 && r.x + r.w <= bar.AREA[k][0] && r.y + r.h <= bar.AREA[k][1], k + ' ' + size + ' ' + x + ' ' + y);
+    }))));
+    ['map', 'panel'].forEach((k) => steps('barSize').steps.forEach((size) => {
+        const r = bar.place(k, { size }), c = bar.draw(bar.EXAMPLE, k, r.k).canvas;
+        assert(c.w === r.w && c.h === r.h, k + ' ' + size);
+    }));
+    ['barMapX', 'barMapY', 'barCardX', 'barCardY', 'barSize'].forEach((k) => assert(steps(k).steps.indexOf(steps(k).default) >= 0, k));
 });
 
 console.log(n + ' checks passed');

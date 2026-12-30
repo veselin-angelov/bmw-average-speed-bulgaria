@@ -6,6 +6,7 @@
  *             down now, the way left. Between sections: the next one ahead.
  *   Sections  all of them, each with its limit (- / +) and on or off
  *   History   the sections driven, with their averages
+ *   Cluster   how big the bar on the instrument cluster is and where, with an example there meanwhile
  *
  * It runs from the platform's start (app.json "autostart"), so a section is timed with the app closed too. Reads two
  * signals, the speed and the navigation's position; writes nothing to the car and sends nothing anywhere.
@@ -21,14 +22,16 @@ const { Tracker } = require('./tracker');
 const { Position } = require('./position');
 const { Demo } = require('./demo');
 const { CameraWatch } = require('./cameras');
-const { ClusterBar, view } = require('./cluster');
+const { ClusterBar, view, paint, part, place, AREA, EXAMPLE } = require('./cluster');
 const DATA = require('./zones');
 const CAMS = require('./cameras_bg');
 
 const W = 1600, H = 520;
 const GO = '#2fd27a';
 const TICK_MS = 200, SAVE_MS = 10000, ROWS = 8;
-const TABS = ['Section', 'Sections', 'History'];
+const TABS = ['Section', 'Sections', 'History', 'Cluster'];
+const BAR = { size: 100, map: { x: 50, y: 4 }, panel: { x: 50, y: 84 } };      // as in app.json
+const BAR_KEYS = { size: 'barSize', map: { x: 'barMapX', y: 'barMapY' }, panel: { x: 'barCardX', y: 'barCardY' } };
 const LIMITS = [40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140];
 
 const steady = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };     // not moved by the clock being set
@@ -60,12 +63,18 @@ async function background(bg) {
         limit: (z) => store.limits[z.id] || null,
         on: isOn,
     });
-    const self = { tr: make(), isOn, store, save, demo: demoOn(), speedSeen: false, gpsSeen: false, onZone: null, cam: null };
+    const self = { tr: make(), isOn, store, save, demo: demoOn(), speedSeen: false, gpsSeen: false, onZone: null, cam: null, exampleTill: 0 };
     const cams = new CameraWatch(CAMS.cameras);
     const camera = (t) => { self.cam = settings.get('cameras') === false ? null : cams.alert(self.tr.v, t); };
-    const bar = new ClusterBar('avg_speed', log, () => ({ on: settings.get('cluster') !== false, place: settings.get('clusterPlace') }), process.env.CLUSTER_RENDER_SOCKET);
+    const val = (key, d) => { const v = settings.get(key); return typeof v === 'number' ? v : d; };
+    const barOpts = () => {
+        const at = (k) => ({ x: val(BAR_KEYS[k].x, BAR[k].x), y: val(BAR_KEYS[k].y, BAR[k].y) });
+        return { on: settings.get('cluster') !== false, size: val('barSize', BAR.size), map: at('map'), panel: at('panel') };
+    };
+    let looks = JSON.stringify(barOpts());
+    const bar = new ClusterBar('avg_speed', log, barOpts, process.env.CLUSTER_RENDER_SOCKET);
     let barAt = 0;
-    const showBar = (t) => { camera(t); if (t - barAt < 400) return; barAt = t; try { bar.show(view(self.tr.state(t), self.cam)); } catch (e) { log.warn('cluster: ' + (e && e.message)); } };
+    const showBar = (t) => { camera(t); if (t - barAt < 400) return; barAt = t; try { bar.show(view(self.tr.state(t), self.cam) || (t < self.exampleTill ? EXAMPLE : null)); } catch (e) { log.warn('cluster: ' + (e && e.message)); } };
     let demo = null, savedAt = 0, hadRun = false;
 
     const wire = () => {
@@ -126,7 +135,11 @@ async function background(bg) {
         if (!r && hadRun) { hadRun = false; try { fs.unlinkSync(RUN); } catch (e) { /* gone */ } }
     }, TICK_MS);
     if (timer.unref) timer.unref();
+    self.bar = bar; self.barOpts = barOpts;
     settings.onChange(() => {
+        // the bar's size or place changed: an example on the cluster for a few seconds, at once
+        const now = JSON.stringify(barOpts());
+        if (now !== looks) { looks = now; self.exampleTill = Math.max(self.exampleTill, steady() + 6000); barAt = 0; }
         if (demoOn() === self.demo) return;
         self.demo = demoOn(); demo = null; self.tr = make(); cams.reset(); wire();
     });
@@ -290,9 +303,50 @@ mgu.run({
             });
         }
 
+        /* ---------- Cluster ---------- */
+        let side = null;                // 'map' | 'panel': the one chosen here, else the one on the cluster now
+        function drawCluster(cv, t) {
+            const o = bg.barOpts(), now = bg.bar.map || bg.bar.hosted ? 'map' : 'panel', kind = side || now, A = AREA[kind], r = place(kind, o);
+            bg.exampleTill = Math.max(bg.exampleTill, steady() + 1500);      // while this page shows
+            G.panel(cv, t, 24, 44, 900, 468, kind === 'map' ? 'Over the phone map' : 'Cluster without a map');
+            const f = Math.min(852 / A[0], 380 / A[1]), w = A[0] * f, h = A[1] * f, x = 24 + (900 - w) / 2, y = 96 + (390 - h) / 2;
+            cv.roundRect(x, y, w, h, 14, kind === 'map' ? '#24303a' : '#16191e');
+            if (kind === 'map') { cv.line(x + w * 0.5, y + h - 8, x + w * 0.5, y + h * 0.45, 10, '#4c84c4'); cv.line(x + w * 0.5, y + h * 0.45, x + w * 0.72, y + 8, 10, '#4c84c4'); }
+            else { cv.circle(x + h * 0.5, y + h * 0.5, h * 0.4, '#232830'); cv.circle(x + w - h * 0.5, y + h * 0.5, h * 0.4, '#232830'); }
+            paint(part(cv, x + r.x * f, y + r.y * f, r.k * f), EXAMPLE, kind);
+
+            G.panel(cv, t, 948, 44, 628, 468, 'Size and place');
+            if (!o.on) { cv.text('The bar is off: Settings, Bar on the instrument cluster', 972, 130, 22, t.warn); return; }
+            if (!cv.own) {          // the standard layout has no buttons on the page
+                ['Settings has the bar\'s size and place.', 'Each change shows on the cluster', 'for a few seconds.'].forEach((s, i) => cv.text(s, 972, 140 + i * 40, 28, t.dim));
+                return;
+            }
+            const K = BAR_KEYS[kind];
+            const move = (key, d, n) => () => {
+                const list = settings.item(key).steps, i = list.indexOf(settings.get(key));
+                settings.set(key, list[G.clamp((i < 0 ? 0 : i) + d * (n || 1), 0, list.length - 1)], 'user');
+                return render();
+            };
+            const at = (key, end) => { const l = settings.item(key).steps; return settings.get(key) === l[end ? l.length - 1 : 0]; };
+            [['map', 'Over the map'], ['panel', 'Without a map']].forEach((b, i) => G.button(cv, t, 972 + i * 296, 96, 284, 48, b[1], () => { side = b[0]; return render(); }, { key: 's' + b[0], primary: kind === b[0] }));
+            cv.text('Size', 972, 196, 26, t.dim, { font: 'bold' });
+            G.button(cv, t, 1180, 164, 90, 48, '-', move('barSize', -1), { key: 'size-', busy: at('barSize', false) });
+            cv.text(o.size + ' %', 1364, 198, 30, t.text, { align: 'center', font: 'bold' });
+            G.button(cv, t, 1458, 164, 90, 48, '+', move('barSize', 1), { key: 'size+', busy: at('barSize', true) });
+            G.button(cv, t, 1204, 232, 120, 56, '^', move(K.y, -1), { key: 'up', busy: at(K.y, false) });
+            G.button(cv, t, 1068, 298, 120, 56, '<', move(K.x, -1), { key: 'left', busy: at(K.x, false) });
+            G.button(cv, t, 1340, 298, 120, 56, '>', move(K.x, 1), { key: 'right', busy: at(K.x, true) });
+            G.button(cv, t, 1204, 364, 120, 56, 'v', move(K.y, 1), { key: 'down', busy: at(K.y, true) });
+            cv.text(o[kind].x + ' / ' + o[kind].y, 1264, 336, 26, t.dim, { align: 'center' });
+            G.button(cv, t, 1364, 440, 184, 48, 'Reset', () => {
+                settings.set('barSize', BAR.size, 'user'); settings.set(K.x, BAR[kind].x, 'user'); settings.set(K.y, BAR[kind].y, 'user');
+                return render();
+            }, { key: 'reset' });
+            cv.text(kind === now ? 'Showing on the cluster now' : 'The cluster shows the other one now', 972, 472, 22, t.dim);
+        }
         async function render() {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
-            [drawSection, drawZones, drawHistory][page](cv, t);
+            [drawSection, drawZones, drawHistory, drawCluster][page](cv, t);
             G.frame(cv, t, TABS, page, [bg.cam && { text: 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
             await ui.image('MAIN_GFX', cv);
         }
