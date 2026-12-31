@@ -10,7 +10,8 @@ shows your average so far, the speed to hold and how much to slow down so the se
   Otherwise your trip (average speed, distance, driving time since setting off) and the next section and camera within
   10 km ahead. Those go by your direction and in a straight line, not by a route.
 - **Map**: your position with the sections as lines and the fixed cameras as dots, 1 km around you up to all of Bulgaria.
-  Drag it to look elsewhere (*Back to the car* returns), tap a section or camera for its limit and distance. No streets.
+  Drag it to look elsewhere (*Back to the car* returns), tap a section or camera for its limit and distance. It draws the
+  motorways, first and second class roads with their numbers (not those under construction), no streets.
 - **Sections**: all 43 (86 directions). Change a section's limit with - / +, or switch it off.
 - **History**: the last 200 sections driven.
 - **On the instrument cluster**: a bar with the limit, your average, the speed to hold and the way left. With
@@ -45,7 +46,7 @@ official and not complete, some without a known limit ("?" on the sign), and wit
 way warns too. No mobile cameras or police: Waze offers no feed an app like this may use, and its terms forbid taking
 the reports by automated means. What Waze draws itself still shows when its map is on the cluster.
 
-Road course, limits and cameras: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
+Roads on the map (`roads_bg.js`), road course, limits and cameras: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
 
 ## Not yet tried in a car
 

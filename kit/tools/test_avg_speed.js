@@ -328,4 +328,19 @@ ok('the map moved and tapped: the ground stays under the finger, and what is the
     assert.deepStrictEqual(m.pick(m.shapes({ lat: 41.2, lon: 28.7 }, mpp, W, H), 600, 200), []);
 });
 
+ok('the roads: in Bulgaria, inside the picture, and every section lies on one', () => {
+    const { ZoneMap, decode, MIDDLE } = require('../../apps/avg_speed/map'), roads = require('../../apps/avg_speed/roads_bg'), W = 1240, H = 468;
+    assert.deepStrictEqual(decode('_p~iF~ps|U_ulLnnqC_mqNvxq`@'), [38.5, -120.2, 40.7, -120.95, 43.252, -126.453]);
+    roads.forEach((r) => { const p = decode(r[2]); assert(p.length >= 4 && p.length % 2 === 0); p.forEach((v, i) => assert(i % 2 ? v > 22.2 && v < 28.8 : v > 41.1 && v < 44.4)); });
+    const m = new ZoneMap(zones, CAMS, roads);
+    assert(m.roads(MIDDLE, 340000 / H, W, H, 1, 7).every((o) => o.level <= 1));
+    const bad = [];
+    zones.forEach((z) => {
+        const c = new Course(z), s = m.roads(c.at((c.s0 + c.s1) / 2), 1000 / (H / 2), W, H, 2, 4);
+        const d = Math.min.apply(null, s.map((o) => Math.min.apply(null, o.segs.map((g) => { assert(g.every((v, i) => v >= -0.01 && v <= (i % 2 ? H : W) + 0.01)); const dx = g[2] - g[0], dy = g[3] - g[1], k = Math.max(0, Math.min(1, ((W / 2 - g[0]) * dx + (H / 2 - g[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(g[0] + k * dx - W / 2, g[1] + k * dy - H / 2); }))));
+        if (!(d * 1000 / (H / 2) < 60)) bad.push(z.id + ' ' + d);
+    });
+    assert.deepStrictEqual(bad, []);
+});
+
 console.log(n + ' checks passed');

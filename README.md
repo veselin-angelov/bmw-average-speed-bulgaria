@@ -10,7 +10,8 @@ shows your average so far, the speed to hold and how much to slow down so the se
   Otherwise your trip (average speed, distance, driving time since setting off) and the next section and camera within
   10 km ahead. Those go by your direction and in a straight line, not by a route.
 - **Map**: your position with the sections as lines and the fixed cameras as dots, 1 km around you up to all of Bulgaria.
-  Drag it to look elsewhere (*Back to the car* returns), tap a section or camera for its limit and distance. No streets.
+  Drag it to look elsewhere (*Back to the car* returns), tap a section or camera for its limit and distance. It draws the
+  motorways, first and second class roads with their numbers (not those under construction), no streets.
 - **Sections**: all 43 (86 directions). Change a section's limit with - / +, or switch it off.
 - **History**: the last 200 sections driven.
 - **Instrument cluster**: the average, the speed to hold and the way left on a bar, over Waze or Google Maps while

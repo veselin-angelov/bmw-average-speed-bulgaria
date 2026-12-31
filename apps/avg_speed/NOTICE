@@ -2,4 +2,4 @@ Average Speed - MIT (see LICENSE at the repository root), except:
 cluster_render_client.js - Copyright (C) 2026 Robert Nisipeanu, MPL-2.0 (robertnisipeanu/idrive-apps, unchanged; LICENSES/MPL-2.0.txt).
 cluster.js, cameras.js - the places on the cluster and the warning's approach follow SpeedCam
   (RomanZubriychuk/idrive7-speedcam), Copyright (c) 2026 Zakhar Vityk and contributors, MIT.
-cameras_bg.js, zones.js (road course, limits) - (c) OpenStreetMap contributors, ODbL 1.0.
+cameras_bg.js, roads_bg.js, zones.js (road course, limits) - (c) OpenStreetMap contributors, ODbL 1.0.

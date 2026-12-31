@@ -290,6 +290,7 @@ mgu.run({
         }
 
         /* ---------- Map ---------- */
+        const ROAD = ['#5f7396', '#4b5a72', '#36424f'];
         const RANGES = ['1', '2', '5', '10', '25', '50', 'all'];
         // at: where the map was moved to (null: it follows the car); sel: what was tapped ('c3' camera, 'z17' section)
         const M = { x: 24, y: 44, w: 1240, h: 468, map: null, at: null, sel: null, hits: [], shapes: null, mid: MIDDLE, mpp: 1, down: null };
@@ -343,12 +344,15 @@ mgu.run({
         }
         function drawMap(cv, t) {
             const X = M.x, Y = M.y, MW = M.w, MH = M.h = G.pageBottom(cv) - 44, here = bg.tr.here, st = bg.tr.state(steady());
-            if (!M.map) M.map = new ZoneMap(DATA.zones, CAMS.cameras);         // only once the page is opened
+            if (!M.map) M.map = new ZoneMap(DATA.zones, CAMS.cameras, require('./roads_bg'));         // only once the page is opened
             const zoneMap = M.map, range = RANGES.indexOf(settings.get('mapRange')) < 0 ? '10' : settings.get('mapRange'), all = range === 'all';
             const mpp = M.mpp = all ? 340000 / MH : Number(range) * 1000 / (MH / 2), mid = M.mid = M.at || (all ? MIDDLE : here || MIDDLE);
             const s = M.shapes = zoneMap.shapes(mid, mpp, MW, MH), near = !all && Number(range) <= 25;
             if (settings.get('cameras') === false) s.cams = [];
             cv.roundRect(X, Y, MW, MH, 10, '#141a20');
+            // the roads, quiet under what the map is about: lower classes first
+            const roads = zoneMap.roads(mid, mpp, MW, MH, all ? 1 : 2, near ? 4 : 7);
+            [2, 1, 0].forEach((l) => roads.filter((o) => o.level === l).forEach((o) => o.segs.forEach((g) => cv.line(X + g[0], Y + g[1], X + g[2], Y + g[3], (near ? [6, 4, 3] : [3, 2, 1.5])[l], ROAD[l]))));
             s.towns.forEach((p) => cv.circle(X + p[0], Y + p[1], 4, t.dim));
             const run = st.mode === 'run' ? st.zone : null;
             const line = (o, width, c) => o.segs.forEach((g) => cv.line(X + g[0], Y + g[1], X + g[2], Y + g[3], width, c));
@@ -372,6 +376,10 @@ mgu.run({
                 const w = cv.textWidth(p[2], 20, { font: 'label' });
                 [[10, 0], [-w - 14, 0], [-w / 2, -20], [-w / 2, 20], [-w / 2, -36], [-w / 2, 36], [-w - 40, 0], [36, 0]].some((d) => label(p[2], p[0] + d[0], p[1] + d[1], 20, t.dim, 'label'));
             });
+            if (near) {
+                const named = {};
+                roads.sort((a, b) => b.segs.length - a.segs.length).forEach((o) => { if (o.ref && !named[o.ref]) named[o.ref] = label(o.ref, o.at[0] - 12, o.at[1], 20, '#9fb0c8', 'bold'); });
+            }
             if (here) {
                 const k = zoneMap.spot(here, mid, mpp, MW, MH);
                 if (k[0] > 22 && k[0] < MW - 22 && k[1] > 22 && k[1] < MH - 22) {
