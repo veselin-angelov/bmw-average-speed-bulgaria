@@ -8,7 +8,7 @@
       "description": "保加利亚区间测速：驶过起点摄像头时自动开始，显示当前平均速度，以及到终点仍不超限所需的车速。"
     }
   },
-  "version": "0.4.0",
+  "version": "0.5.0",
   "vendor": "custom",
   "loggingId": "OAB7",
   "iconGlyph": "AVG",
