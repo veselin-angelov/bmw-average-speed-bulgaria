@@ -314,4 +314,18 @@ ok('the map: every section and camera on the whole country, nothing drawn outsid
     }));
 });
 
+ok('the map moved and tapped: the ground stays under the finger, and what is there is found', () => {
+    const { ZoneMap } = require('../../apps/avg_speed/map'), m = new ZoneMap(zones, CAMS), W = 1240, H = 468, mpp = 1000 / (H / 2);
+    const at = { lat: 42.7, lon: 24.5 }, p = { lat: 42.703, lon: 24.505 }, a = m.spot(p, at, mpp, W, H), b = m.spot(p, m.pan(at, 120, -45, mpp), mpp, W, H);
+    assert(Math.abs(b[0] - a[0] - 120) < 0.01 && Math.abs(b[1] - a[1] + 45) < 0.01);
+    const far = m.pan(at, 1e7, -1e7, mpp); assert(far.lat >= 41 && far.lon >= 22);
+    CAMS.forEach((c, i) => assert(m.pick(m.shapes({ lat: c[0], lon: c[1] }, mpp, W, H), W / 2, H / 2)[0][0] === 'c' && m.pick(m.shapes({ lat: c[0], lon: c[1] }, mpp, W, H), W / 2, H / 2).indexOf('c' + i) >= 0));
+    zones.forEach((z, i) => {
+        const c = new Course(z), mid = c.at((c.s0 + c.s1) / 2), s = m.shapes(mid, mpp, W, H), first = c.at(c.s0), q = m.start(i);
+        assert(m.pick(s, W / 2, H / 2).indexOf('z' + i) >= 0, z.id);
+        assert(Math.hypot((first.lat - q.lat) * 111195, (first.lon - q.lon) * 82000) < 1, z.id);
+    });
+    assert.deepStrictEqual(m.pick(m.shapes({ lat: 41.2, lon: 28.7 }, mpp, W, H), 600, 200), []);
+});
+
 console.log(n + ' checks passed');

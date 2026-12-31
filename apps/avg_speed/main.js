@@ -23,7 +23,7 @@ const G = require('./kit/gauges');
 const { Tracker } = require('./tracker');
 const { Position } = require('./position');
 const { Demo } = require('./demo');
-const { CameraWatch } = require('./cameras');
+const { CameraWatch, way } = require('./cameras');
 const { ClusterBar, view, paint, part, place, AREA, EXAMPLE } = require('./cluster');
 const { Trip } = require('./trip');
 const { ZoneMap, MIDDLE } = require('./map');
@@ -290,29 +290,81 @@ mgu.run({
         }
 
         /* ---------- Map ---------- */
-        const RANGES = ['5', '10', '25', '50', 'all'];
-        let zoneMap = null;
+        const RANGES = ['1', '2', '5', '10', '25', '50', 'all'];
+        // at: where the map was moved to (null: it follows the car); sel: what was tapped ('c3' camera, 'z17' section)
+        const M = { x: 24, y: 44, w: 1240, h: 468, map: null, at: null, sel: null, hits: [], shapes: null, mid: MIDDLE, mpp: 1, down: null };
+        const mapHome = () => { M.at = null; M.sel = null; M.hits = []; M.down = null; };
+        let drawing = false, again = false;
+        /** a frame now; while one is on its way, one more after it (a finger moves faster than the screen) */
+        function redraw() {
+            if (drawing) { again = true; return; }
+            drawing = true;
+            const done = () => { drawing = false; if (again) { again = false; redraw(); } };
+            render().then(done, done);
+        }
+        ctx.onTouch((phase, x, y) => {
+            if (phase === 1) {
+                M.down = null;
+                if (page !== 1 || !M.shapes || x < M.x || x > M.x + M.w || y < M.y || y > M.y + M.h) return false;
+                M.down = { x, y, mid: M.mid, moved: false };
+                return true;
+            }
+            const d = M.down;
+            if (!d) return false;
+            if (!d.moved && Math.abs(x - d.x) + Math.abs(y - d.y) > 14) d.moved = true;
+            if (d.moved) M.at = M.map.pan(d.mid, x - d.x, y - d.y, M.mpp);
+            if (phase === 3) {
+                M.down = null;
+                if (!d.moved) {
+                    // the same place tapped again: the next thing there (a road's two directions lie on each other)
+                    M.hits = M.map.pick(M.shapes, x - M.x, y - M.y);
+                    M.sel = M.hits.length ? M.hits[(M.hits.indexOf(M.sel) + 1) % M.hits.length] : null;
+                }
+            }
+            if (d.moved || phase === 3) redraw();
+            return true;
+        });
+        /** what was tapped, in the side panel from y down */
+        function drawPicked(cv, t, y, here) {
+            const i = Number(M.sel.slice(1)), cam = M.sel[0] === 'c', c = cam ? CAMS.cameras[i] : null, z = cam ? null : DATA.zones[i];
+            const p = cam ? { lat: c[0], lon: c[1] } : M.map.start(i), limit = cam ? c[2] : bg.tr.limit(z);
+            cv.text(cam ? 'Fixed camera' : 'Section ' + z.road, 1312, y, 26, t.text, { font: 'bold' });
+            if (limit) sign(cv, 1512, y + 52, 38, limit);
+            const far = here ? about(way(here, p.lat, p.lon).m) : null;
+            if (cam) {
+                if (!limit) cv.text('Limit not known', 1312, y + 38, 22, t.dim);
+                if (far) { cv.text(far, 1312, y + 88, 34, t.text, { font: 'bold' }); cv.text('from you', 1312, y + 118, 22, t.dim); }
+            } else {
+                cv.text((z.len / 1000).toFixed(1) + ' km long', 1312, y + 38, 22, t.dim);
+                if (far) { cv.text(far, 1312, y + 80, 32, t.text, { font: 'bold' }); cv.text('to its start', 1312, y + 106, 22, t.dim); }
+                cv.text('From ' + z.from, 1312, y + 138, 20, t.dim); cv.text('to ' + z.to + (bg.isOn(z) ? '' : ' (off)'), 1312, y + 164, 20, t.dim);
+            }
+            if (M.hits.length > 1) cv.text((M.hits.indexOf(M.sel) + 1) + ' of ' + M.hits.length + ' here, tap again', 1312, y + 192, 20, t.warn);
+        }
         function drawMap(cv, t) {
-            const X = 24, Y = 44, MW = 1240, MH = G.pageBottom(cv) - 44, here = bg.tr.here, st = bg.tr.state(steady());
-            if (!zoneMap) zoneMap = new ZoneMap(DATA.zones, CAMS.cameras);         // only once the page is opened
-            const range = RANGES.indexOf(settings.get('mapRange')) < 0 ? '10' : settings.get('mapRange'), all = range === 'all' || !here;
-            const mpp = all ? 340000 / MH : Number(range) * 1000 / (MH / 2), mid = all ? MIDDLE : here;
-            const s = zoneMap.shapes(mid, mpp, MW, MH), near = !all && Number(range) <= 25;
+            const X = M.x, Y = M.y, MW = M.w, MH = M.h = G.pageBottom(cv) - 44, here = bg.tr.here, st = bg.tr.state(steady());
+            if (!M.map) M.map = new ZoneMap(DATA.zones, CAMS.cameras);         // only once the page is opened
+            const zoneMap = M.map, range = RANGES.indexOf(settings.get('mapRange')) < 0 ? '10' : settings.get('mapRange'), all = range === 'all';
+            const mpp = M.mpp = all ? 340000 / MH : Number(range) * 1000 / (MH / 2), mid = M.mid = M.at || (all ? MIDDLE : here || MIDDLE);
+            const s = M.shapes = zoneMap.shapes(mid, mpp, MW, MH), near = !all && Number(range) <= 25;
+            if (settings.get('cameras') === false) s.cams = [];
             cv.roundRect(X, Y, MW, MH, 10, '#141a20');
             s.towns.forEach((p) => cv.circle(X + p[0], Y + p[1], 4, t.dim));
             const run = st.mode === 'run' ? st.zone : null;
             const line = (o, width, c) => o.segs.forEach((g) => cv.line(X + g[0], Y + g[1], X + g[2], Y + g[3], width, c));
+            s.zones.filter((o) => 'z' + o.i === M.sel).forEach((o) => line(o, near ? 18 : 13, '#ffffff'));
             s.zones.filter((o) => !bg.isOn(o.z)).forEach((o) => line(o, 4, withAlpha(t.dim, 0.5)));
             s.zones.filter((o) => bg.isOn(o.z) && o.z !== run).forEach((o) => line(o, near ? 8 : 5, t.warn));
             s.zones.filter((o) => o.z === run).forEach((o) => line(o, 10, tone(t, st.avg, st.limit, st.target)));
-            const cams = settings.get('cameras') === false ? [] : s.cams, taken = cams.map((p) => [p[0] - 11, p[1] - 11, 22, 22]);
+            const cams = s.cams, taken = cams.map((p) => [p[0] - 11, p[1] - 11, 22, 22]);
             // a label only where it covers neither a dot nor another label
             const label = (str, x, y, size, c, font) => {
                 const b = [x, y - size / 2, cv.textWidth(str, size, { font }) + 6, size];
                 if (b[0] < 0 || b[0] + b[2] > MW || b[1] < 0 || b[1] + size > MH || taken.some((o) => b[0] < o[0] + o[2] && o[0] < b[0] + b[2] && b[1] < o[1] + o[3] && o[1] < b[1] + b[3])) return false;
-                taken.push(b); cv.text(str, X + x, Y + y + size * 0.36, size, c, { font });
+                taken.push(b); cv.roundRect(X + b[0] - 3, Y + b[1], b[2], b[3], 4, withAlpha('#141a20', 0.75)); cv.text(str, X + x, Y + y + size * 0.36, size, c, { font });
                 return true;
             };
+            cams.filter((p) => 'c' + p[3] === M.sel).forEach((p) => { cv.circle(X + p[0], Y + p[1], near ? 22 : 15, '#ffffff'); cv.circle(X + p[0], Y + p[1], near ? 17 : 11, '#141a20'); });
             cams.forEach((p) => { cv.circle(X + p[0], Y + p[1], near ? 11 : 6, '#ffffff'); cv.circle(X + p[0], Y + p[1], near ? 8 : 4, '#e3141b'); });
             if (near) cams.forEach((p) => { if (p[2]) label(String(p[2]), p[0] + 15, p[1], 22, t.text, 'bold'); });
             // a town's name right of its dot, else left, above, below, or further off among many cameras
@@ -321,8 +373,8 @@ mgu.run({
                 [[10, 0], [-w - 14, 0], [-w / 2, -20], [-w / 2, 20], [-w / 2, -36], [-w / 2, 36], [-w - 40, 0], [36, 0]].some((d) => label(p[2], p[0] + d[0], p[1] + d[1], 20, t.dim, 'label'));
             });
             if (here) {
-                const k = all ? zoneMap.spot(here, mid, mpp, MW, MH) : [MW / 2, MH / 2];
-                if (k[0] > 0 && k[0] < MW && k[1] > 0 && k[1] < MH) {
+                const k = zoneMap.spot(here, mid, mpp, MW, MH);
+                if (k[0] > 22 && k[0] < MW - 22 && k[1] > 22 && k[1] < MH - 22) {
                     const a = (here.head || 0) * Math.PI / 180, x = X + k[0], y = Y + k[1], r = all ? 13 : 20;
                     const p = (fwd, sideways) => [x + Math.sin(a) * fwd * r + Math.cos(a) * sideways * r, y - Math.cos(a) * fwd * r + Math.sin(a) * sideways * r];
                     if (here.head === null) cv.circle(x, y, r * 0.6, '#4c9cff');
@@ -330,16 +382,18 @@ mgu.run({
                 }
             }
 
-            G.panel(cv, t, 1288, 44, 288, 468, 'Around you');
+            G.panel(cv, t, 1288, 44, 288, 468, M.at ? 'Map moved' : 'Around you');
             cv.text(all ? 'All of Bulgaria' : range + ' km', 1312, 128, 32, t.text, { font: 'bold' });
-            if (!here) cv.text('No position yet', 1312, 164, 22, t.warn, { font: 'bold' });
             const i = RANGES.indexOf(range), zoom = (d) => () => { settings.set('mapRange', RANGES[G.clamp(i + d, 0, RANGES.length - 1)], 'user'); return render(); };
-            G.button(cv, t, 1312, 184, 112, 60, '+', zoom(-1), { key: 'in', busy: i === 0 });
-            G.button(cv, t, 1440, 184, 112, 60, '-', zoom(1), { key: 'out', busy: i === RANGES.length - 1 });
-            cv.roundRect(1312, 296, 40, 8, 4, t.warn); cv.text('Section', 1366, 308, 24, t.dim);
-            cv.circle(1332, 344, 11, '#ffffff'); cv.circle(1332, 344, 8, '#e3141b'); cv.text('Fixed camera', 1366, 352, 24, t.dim);
-            cv.circle(1332, 388, 9, '#4c9cff'); cv.text('You', 1366, 396, 24, t.dim);
-            cv.text('North is up', 1312, 440, 22, t.dim);
+            G.button(cv, t, 1312, 148, 112, 56, '+', zoom(-1), { key: 'in', busy: i === 0 });
+            G.button(cv, t, 1440, 148, 112, 56, '-', zoom(1), { key: 'out', busy: i === RANGES.length - 1 });
+            if (!here) cv.text('No position yet', 1312, 250, 24, t.warn, { font: 'bold' });
+            else if (M.at) G.button(cv, t, 1312, 216, 240, 52, 'Back to the car', () => { M.at = null; return render(); }, { key: 'car', primary: true });
+            if (M.sel) { drawPicked(cv, t, 310, here); return; }
+            cv.roundRect(1312, 306, 40, 8, 4, t.warn); cv.text('Section', 1366, 318, 24, t.dim);
+            cv.circle(1332, 354, 11, '#ffffff'); cv.circle(1332, 354, 8, '#e3141b'); cv.text('Fixed camera', 1366, 362, 24, t.dim);
+            cv.circle(1332, 398, 9, '#4c9cff'); cv.text('You', 1366, 406, 24, t.dim);
+            cv.text(cv.own ? 'Tap one for its limit' : 'North is up', 1312, 456, 22, t.dim);
         }
 
         /* ---------- Sections ---------- */
@@ -443,10 +497,10 @@ mgu.run({
             G.frame(cv, t, TABS, page, [bg.cam && (page || bg.tr.run) && { text: 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
             await ui.image('MAIN_GFX', cv);
         }
-        const flip = (d) => () => { page = (page + d + TABS.length) % TABS.length; return render(); };
+        const flip = (d) => () => { mapHome(); page = (page + d + TABS.length) % TABS.length; return render(); };
         ui.onClick('BTN_PAGE', flip(1));
         ui.onClick('BTN_PREV', flip(-1));
-        ctx.onTab((i) => { if (i !== page) { page = i; render(); } });
+        ctx.onTab((i) => { if (i !== page) { mapHome(); page = i; render(); } });
         // the numbers change a few times a second: 10 frames a second are plenty (the return: ms with nothing to draw)
         ctx.loop('MAIN', 5, async () => { await render(); return page === 1 ? MAP_MS : 100; });
         render().then(() => log.info('first frame done')).catch((e) => log.warn('first render: ' + e));

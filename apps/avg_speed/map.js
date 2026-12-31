@@ -5,9 +5,13 @@
  * ones the tracker has anyway (zones.js), so the map adds no data but a few towns to go by.
  *
  *   const m = new ZoneMap(zones, cameras);
- *   m.shapes({ lat, lon }, metresPerPx, w, h) -> { zones: [{ z, segs: [[xa, ya, xb, yb], ...], at: [x, y] }], cams: [[x, y, limit]], towns: [[x, y, name]] }
+ *   m.shapes({ lat, lon }, metresPerPx, w, h) -> { zones: [{ z, segs: [[xa, ya, xb, yb], ...] }], cams: [[x, y, limit, i]], towns: [[x, y, name]] }
  *                                                (px, the middle of the picture = the position given)
+ *   m.pan(at, dx, dy, metresPerPx) -> the position in the middle after a finger moved the map by dx, dy px
+ *   m.pick(shapes, x, y) -> ['c3', 'z17', ...]   what is under a finger, nearest first (cameras before sections)
+ *   m.start(i) -> { lat, lon }                   the first camera of section i
  */
+const { Course } = require('./tracker');
 const RAD = Math.PI / 180, R = 6371008.8, LAT0 = 42.7;
 const KX = Math.cos(LAT0 * RAD) * RAD * R, KY = RAD * R;
 const MIDDLE = { lat: 42.73, lon: 25.45 };          // of Bulgaria
@@ -28,29 +32,40 @@ function cut(xa, ya, xb, yb, w, h) {
     return [xa + a * dx, ya + a * dy, xa + b * dx, ya + b * dy];
 }
 
+/** px from x, y to a segment */
+function off(g, x, y) {
+    const dx = g[2] - g[0], dy = g[3] - g[1], k = Math.max(0, Math.min(1, ((x - g[0]) * dx + (y - g[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.sqrt(Math.pow(g[0] + k * dx - x, 2) + Math.pow(g[1] + k * dy - y, 2));
+}
+const TOUCH_PX = 34, BOX = { lat: [41.1, 44.3], lon: [22.2, 28.8] };
+const within = (v, r) => Math.max(r[0], Math.min(r[1], v));
+
 class ZoneMap {
     constructor(zones, cameras) {
-        this.zones = zones.map((z) => {
-            const x = [], y = [];
-            // between the cameras only: the line runs on up to 1 km past them
-            let s = 0, x0 = 0, y0 = 0;
-            for (let i = 0; i < z.line.length; i += 2) {
-                const px = z.line[i + 1] * KX, py = z.line[i] * KY;
-                if (i) s += Math.sqrt(Math.pow(px - x0, 2) + Math.pow(py - y0, 2));
-                x0 = px; y0 = py;
-                if (s >= z.s0 - 60 && s <= z.s1 + 60) { x.push(px); y.push(py); }
-            }
-            return { z, x, y, box: [Math.min.apply(null, x), Math.min.apply(null, y), Math.max.apply(null, x), Math.max.apply(null, y)] };
+        this.zones = zones.map((z, i) => {
+            // from camera to camera: the line runs on up to 1 km past them, and has few points where the road is straight
+            const c = new Course(z), x = [], y = [], add = (q) => { x.push(q.lon * KX); y.push(q.lat * KY); };
+            add(c.at(c.s0));
+            c.s.forEach((s, k) => { if (s > c.s0 && s < c.s1) add({ lat: z.line[2 * k], lon: z.line[2 * k + 1] }); });
+            add(c.at(c.s1));
+            return { z, i, x, y, box: [Math.min.apply(null, x), Math.min.apply(null, y), Math.max.apply(null, x), Math.max.apply(null, y)] };
         });
-        this.cams = cameras.map((c) => [c[1] * KX, c[0] * KY, c[2]]);
+        this.cams = cameras.map((c, i) => [c[1] * KX, c[0] * KY, c[2], i]);
         this.towns = TOWNS.map((c) => [c[2] * KX, c[1] * KY, c[0]]);
     }
     /** where a place is in the picture */
     spot(p, at, mpp, w, h) { return [w / 2 + (p.lon - at.lon) * KX / mpp, h / 2 - (p.lat - at.lat) * KY / mpp]; }
+    pan(at, dx, dy, mpp) { return { lat: within(at.lat + dy * mpp / KY, BOX.lat), lon: within(at.lon - dx * mpp / KX, BOX.lon) }; }
+    start(i) { const o = this.zones[i]; return { lat: o.y[0] / KY, lon: o.x[0] / KX }; }
+    pick(s, x, y) {
+        const near = (list, key, d) => list.map((o) => ({ k: key(o), d: d(o) })).filter((o) => o.d <= TOUCH_PX).sort((a, b) => a.d - b.d).map((o) => o.k);
+        return near(s.cams, (c) => 'c' + c[3], (c) => off([c[0], c[1], c[0], c[1]], x, y))
+            .concat(near(s.zones, (o) => 'z' + o.i, (o) => Math.min.apply(null, o.segs.map((g) => off(g, x, y)))));
+    }
     shapes(at, mpp, w, h) {
         const cx = at.lon * KX, cy = at.lat * KY, k = 1 / mpp, X = (x) => w / 2 + (x - cx) * k, Y = (y) => h / 2 - (y - cy) * k;
         const inside = (p) => p[0] >= 0 && p[0] <= w && p[1] >= 0 && p[1] <= h;
-        const points = (list) => list.map((c) => [X(c[0]), Y(c[1]), c[2]]).filter(inside);
+        const points = (list) => list.map((c) => [X(c[0]), Y(c[1]), c[2], c[3]]).filter(inside);
         const out = [];
         this.zones.forEach((o) => {
             const b = o.box;
@@ -64,7 +79,7 @@ class ZoneMap {
                 if (s) segs.push(s);
                 xa = xb; ya = yb;
             }
-            if (segs.length) { const s = segs[segs.length >> 1]; out.push({ z: o.z, segs, at: [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2] }); }
+            if (segs.length) out.push({ z: o.z, i: o.i, segs });
         });
         return { zones: out, cams: points(this.cams), towns: points(this.towns) };
     }
