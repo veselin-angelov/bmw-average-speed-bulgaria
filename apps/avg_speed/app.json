@@ -8,7 +8,7 @@
       "description": "保加利亚区间测速：驶过起点摄像头时自动开始，显示当前平均速度，以及到终点仍不超限所需的车速。"
     }
   },
-  "version": "0.3.0",
+  "version": "0.4.0",
   "vendor": "custom",
   "loggingId": "OAB7",
   "iconGlyph": "AVG",
@@ -53,6 +53,8 @@
     {"key": "barCardY", "label": "Bar without a map: up / down", "type": "number", "unit": "%", "default": 84, "markDefault": true, "labels": {"0": "Top", "100": "Bottom"},
      "steps": [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84, 86, 88, 90, 92, 94, 96, 98, 100]},
     {"key": "cameras", "label": "Warn of fixed cameras", "type": "bool", "default": true},
+    {"key": "mapRange", "label": "Map range", "type": "choice", "default": "10",
+     "options": [["5", "5 km"], ["10", "10 km"], ["25", "25 km"], ["50", "50 km"], ["all", "All of Bulgaria"]]},
     {"key": "theme", "label": "Colour theme", "type": "choice", "default": "m_tricolour",
      "options": [["m_red", "M Red"], ["m_tricolour", "M Tricolour"], ["ice", "Ice White"], ["amber", "Night Amber"]]},
     {"key": "layout", "label": "Screen layout", "type": "choice", "default": "full",

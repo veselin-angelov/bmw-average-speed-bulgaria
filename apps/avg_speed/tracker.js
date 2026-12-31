@@ -28,6 +28,7 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 const SNAP_M = 45;              // a fix this near the line, heading its way, is on it
 const HEAD_DEG = 60;
 const GPS_OLD_MS = 90000;       // no fix this long: a new start can't be trusted
+const NEXT_M = 10000;            // the next section is named from this far, as the crow flies
 const LEAVE_M = 3000;           // this far from the road: the drive went elsewhere
 const LEAVE_MS = 90 * 60000;    // or this long in one zone
 const RESULT_MS = 20000;        // how long a result stays up
@@ -246,7 +247,7 @@ class Tracker {
         this.near = null;                       // looked up when asked (state)
     }
 
-    /** the nearest start camera ahead: on the line up to it, else as the crow flies within 40 km and roughly ahead */
+    /** the nearest start camera ahead: on the line up to it, else as the crow flies within NEXT_M and roughly ahead */
     next() {
         let best = null;
         this.cand.forEach((p, c) => {
@@ -260,7 +261,7 @@ class Tracker {
             if (!this.on(c.z) || (this.run && this.run.c === c)) return;
             const g = c.gate || (c.gate = c.at(c.s0));
             const dy = (g.lat - h.lat) * RAD * R, dx = (g.lon - h.lon) * RAD * R * Math.cos(h.lat * RAD), m = Math.sqrt(dx * dx + dy * dy);
-            if (m > 40000 || (best && m >= best.m)) return;
+            if (m > NEXT_M || (best && m >= best.m)) return;
             const to = (Math.atan2(dx, dy) / RAD + 360) % 360;
             if (h.head !== null && (angle(h.head, to) > 50 || angle(h.head, g.heading) > 80)) return;
             best = { zone: c.z, m, onRoad: false };

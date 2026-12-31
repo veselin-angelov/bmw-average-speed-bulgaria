@@ -6,6 +6,7 @@
  *   const w = new CameraWatch(rows);
  *   w.fix({ lat, lon, heading }, kmh, t)     every GPS fix
  *   w.alert(kmh, t) -> { limit, m, over } | null
+ *   w.next() -> { limit, m } | null          the nearest one roughly ahead within NEXT_M, as the crow flies
  *
  * The warning starts LEAD_S seconds before the camera (300 m to 1 km) when it is ahead and not on a road that crosses
  * this one, and ends once it is passed or the car has turned away. The approach (warning time, course check, quiet
@@ -15,6 +16,7 @@ const RAD = Math.PI / 180, R = 6371008.8;
 const LEAD_S = 20, MIN_M = 300, MAX_M = 1000;
 const AHEAD_DEG = 25, NEAR_DEG = 60, NEAR_M = 150, CROSS_DEG = 60;
 const PASS_M = 90, PAIR_M = 200, COOL_MS = 120000, MIN_KMH = 8, OLD_MS = 5000;
+const NEXT_M = 10000, NEXT_DEG = 40;
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const angle = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
 
@@ -24,12 +26,15 @@ function way(a, lat, lon) {
     return { m: Math.sqrt(dx * dx + dy * dy), dir: (Math.atan2(dx, dy) / RAD + 360) % 360 };
 }
 
+/** on a road across the way the car goes, as far as its road's course is known */
+function crosses(c, head) { const x = angle(head, c.course || 0); return isNum(c.course) && x > CROSS_DEG && x < 180 - CROSS_DEG; }
+
 class CameraWatch {
     constructor(rows) {
         this.cams = rows.map((r, i) => ({ i, lat: r[0], lon: r[1], limit: r[2], course: r[3], quiet: -Infinity }));
         this.reset();
     }
-    reset() { this.from = null; this.head = null; this.on = null; this.cams.forEach((c) => { c.quiet = -Infinity; }); }
+    reset() { this.from = null; this.head = null; this.on = null; this.at = null; this.cams.forEach((c) => { c.quiet = -Infinity; }); }
 
     fix(f, kmh, t) {
         if (!f || !isNum(f.lat) || !isNum(f.lon)) return;
@@ -39,6 +44,7 @@ class CameraWatch {
         } else this.from = { lat: f.lat, lon: f.lon };
         const head = isNum(f.heading) ? f.heading : this.head;
         if (head === null) return;
+        this.at = { lat: f.lat, lon: f.lon, head, t };
         if (this.on) {
             const a = this.on, w = way(f, a.c.lat, a.c.lon), behind = w.m > 15 && angle(head, w.dir) > 100;
             a.least = Math.min(a.least, w.m);
@@ -57,10 +63,23 @@ class CameraWatch {
             const w = way(f, c.lat, c.lon);
             if (w.m > reach || (best && w.m >= best.m)) return;
             if (angle(head, w.dir) > (w.m < NEAR_M ? NEAR_DEG : AHEAD_DEG)) return;
-            if (isNum(c.course)) { const x = angle(head, c.course); if (x > CROSS_DEG && x < 180 - CROSS_DEG) return; }
+            if (crosses(c, head)) return;
             best = { c, m: w.m };
         });
         if (best && (!this.on || (best.c !== this.on.c && best.m < this.on.m - 30))) this.on = { c: best.c, m: best.m, least: best.m, away: 0, reach, t };
+    }
+
+    next() {
+        const f = this.at;
+        let best = null;
+        if (!f) return null;
+        this.cams.forEach((c) => {
+            if (c.quiet > f.t || Math.abs(c.lat - f.lat) > 0.1) return;
+            const w = way(f, c.lat, c.lon);
+            if (w.m > NEXT_M || (best && w.m >= best.m) || angle(f.head, w.dir) > NEXT_DEG || crosses(c, f.head)) return;
+            best = { limit: c.limit, m: w.m };
+        });
+        return best;
     }
 
     alert(kmh, t) {

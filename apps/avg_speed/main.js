@@ -2,8 +2,10 @@
 /**
  * Average Speed - Bulgaria's average speed sections (two cameras, the time between them).
  *
- *   Section   the average so far against the limit, the speed to hold so the section ends inside it, how much to slow
- *             down now, the way left. Between sections: the next one ahead.
+ *   Drive     in a section: the average so far against the limit, the speed to hold so it ends inside, how much to
+ *             slow down now, the way left. A section or a fixed camera close ahead: that. Else the trip since setting
+ *             off, and the next section and camera ahead
+ *   Map       where the sections and cameras are around the car (map.js)
  *   Sections  all of them, each with its limit (- / +) and on or off
  *   History   the sections driven, with their averages
  *   Cluster   how big the bar on the instrument cluster is and where, with an example there meanwhile
@@ -23,13 +25,15 @@ const { Position } = require('./position');
 const { Demo } = require('./demo');
 const { CameraWatch } = require('./cameras');
 const { ClusterBar, view, paint, part, place, AREA, EXAMPLE } = require('./cluster');
+const { Trip } = require('./trip');
+const { ZoneMap, MIDDLE } = require('./map');
 const DATA = require('./zones');
 const CAMS = require('./cameras_bg');
 
 const W = 1600, H = 520;
 const GO = '#2fd27a';
-const TICK_MS = 200, SAVE_MS = 10000, ROWS = 8;
-const TABS = ['Section', 'Sections', 'History', 'Cluster'];
+const TICK_MS = 200, SAVE_MS = 10000, TRIP_MS = 30000, ROWS = 8, MAP_MS = 500;
+const TABS = ['Drive', 'Map', 'Sections', 'History', 'Cluster'];
 const BAR = { size: 100, map: { x: 50, y: 4 }, panel: { x: 50, y: 84 } };      // as in app.json
 const BAR_KEYS = { size: 'barSize', map: { x: 'barMapX', y: 'barMapY' }, panel: { x: 'barCardX', y: 'barCardY' } };
 const LIMITS = [40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140];
@@ -44,7 +48,7 @@ const km = (m) => (m >= 9950 ? (m / 1000).toFixed(0) : (m / 1000).toFixed(1)) + 
 /* With or without the screen: the tracking. */
 async function background(bg) {
     const { settings, signals, log } = bg;
-    const FILE = path.join(bg.dataDir, 'avg_speed.json'), RUN = path.join(bg.dataDir, 'run.json');
+    const FILE = path.join(bg.dataDir, 'avg_speed.json'), RUN = path.join(bg.dataDir, 'run.json'), TRIP = path.join(bg.dataDir, 'trip.json');
     const store = { limits: {}, off: {}, runs: [] };
     try {
         const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
@@ -63,8 +67,10 @@ async function background(bg) {
         limit: (z) => store.limits[z.id] || null,
         on: isOn,
     });
-    const self = { tr: make(), isOn, store, save, demo: demoOn(), speedSeen: false, gpsSeen: false, onZone: null, cam: null, exampleTill: 0 };
-    const cams = new CameraWatch(CAMS.cameras);
+    const self = { tr: make(), isOn, store, save, demo: demoOn(), speedSeen: false, gpsSeen: false, onZone: null, cam: null, exampleTill: 0, trip: new Trip() };
+    const cams = self.cams = new CameraWatch(CAMS.cameras);
+    try { self.trip.restore(JSON.parse(fs.readFileSync(TRIP, 'utf8')), Date.now()); } catch (e) { /* none */ }
+    let real = self.trip, tripAt = 0, tripM = real.m;
     const camera = (t) => { self.cam = settings.get('cameras') === false ? null : cams.alert(self.tr.v, t); };
     const val = (key, d) => { const v = settings.get(key); return typeof v === 'number' ? v : d; };
     const barOpts = () => {
@@ -75,6 +81,7 @@ async function background(bg) {
     const bar = new ClusterBar('avg_speed', log, barOpts, process.env.CLUSTER_RENDER_SOCKET);
     let barAt = 0;
     const showBar = (t) => { camera(t); if (t - barAt < 400) return; barAt = t; try { bar.show(view(self.tr.state(t), self.cam) || (t < self.exampleTill ? EXAMPLE : null)); } catch (e) { log.warn('cluster: ' + (e && e.message)); } };
+    if (self.demo) self.trip = new Trip();
     let demo = null, savedAt = 0, hadRun = false;
 
     const wire = () => {
@@ -123,11 +130,14 @@ async function background(bg) {
             demo.t = t;
             if (x.restart) { self.tr.reset(); cams.reset(); return; }
             self.tr.speed(x.speed, t);
+            self.trip.add(x.speed, t);
             if (demo.n++ % 5 === 0) { self.tr.fix(x.fix, t); cams.fix(x.fix, x.speed, t); }
             showBar(t);
             return;
         }
         self.tr.tick(t);
+        self.trip.add(self.tr.v, t);
+        if (t - tripAt >= TRIP_MS && self.trip.m !== tripM) { tripAt = t; tripM = self.trip.m; write(TRIP, self.trip.save(Date.now())); }
         showBar(t);
         // the run kept on the unit, so a restart of the app inside a section doesn't lose its start
         const now = Date.now(), r = self.tr.save(t, now);
@@ -141,7 +151,8 @@ async function background(bg) {
         const now = JSON.stringify(barOpts());
         if (now !== looks) { looks = now; self.exampleTill = Math.max(self.exampleTill, steady() + 6000); barAt = 0; }
         if (demoOn() === self.demo) return;
-        self.demo = demoOn(); demo = null; self.tr = make(); cams.reset(); wire();
+        self.demo = demoOn(); demo = null; self.tr = make();
+        self.trip = self.demo ? new Trip() : real;          // the demo's own, the real one waits cams.reset(); wire();
     });
     bar.start();
     log.info(DATA.zones.length + ' sections (' + DATA.source + ', ' + DATA.date + '), ' + CAMS.cameras.length + ' fixed cameras');
@@ -157,7 +168,7 @@ mgu.run({
 
         let page = 0, scroll = 0, histScroll = 0;
 
-        /* ---------- Section ---------- */
+        /* ---------- Drive ---------- */
         /** the average's colour: inside the target, between target and limit, over it */
         const tone = (t, avg, limit, target) => (!G.isNum(avg) ? t.dim : avg > limit ? t.crit : avg > target ? t.warn : GO);
         /** the round sign, r px */
@@ -217,36 +228,118 @@ mgu.run({
             cv.text((r.zone.len / 1000).toFixed(1) + ' km in ' + mmss(r.ms), 48, 436, 28, t.dim, { font: 'bold' });
         }
 
-        function drawWait(cv, t, st) {
-            const z = st.mode === 'near' || st.mode === 'joined' ? st.zone : st.next && st.next.zone;
-            const title = st.mode === 'near' ? 'Section ahead' : st.mode === 'joined' ? 'Inside a section, not timed' : st.mode === 'nogps' ? 'Waiting for the position' : 'No section here';
-            G.panel(cv, t, 24, 44, 1552, 468, title);
-            cv.text(G.fmt(G.hold('speed', st.v, 200), 0), 48, 260, 150, t.text, { font: 'num' });
-            cv.text('km/h', 48, 300, 26, t.dim);
-            if (st.mode === 'nogps') {
-                cv.text('The navigation has sent no position' + (st.gpsAge === null ? ' yet.' : ' for ' + mmss(st.gpsAge) + '.'), 420, 190, 30, t.text, { font: 'bold' });
-                cv.text('Sections are timed again as soon as it does.', 420, 236, 26, t.dim);
-            } else if (z) {
-                sign(cv, 1470, 190, 64, st.limit || bg.tr.limit(z));
-                cv.text(z.road + '  ' + name(z), 420, 170, 38, t.text, { font: 'bold' });
-                if (st.mode === 'near') {
-                    cv.text('First camera in ' + (st.m < 950 ? Math.round(st.m / 50) * 50 + ' m' : km(st.m)), 420, 236, 34, t.warn, { font: 'bold' });
-                    cv.text((z.len / 1000).toFixed(1) + ' km long' + (z.parts ? ', several limits, average allowed ' + st.limit : ''), 420, 286, 28, t.dim);
-                } else if (st.mode === 'joined') {
-                    cv.text('You came on after its first camera. ' + km(st.left) + ' to the end.', 420, 236, 28, t.dim, { font: 'bold' });
-                } else {
-                    cv.text('Next section, about ' + km(st.next.m) + ' away', 420, 236, 30, t.dim, { font: 'bold' });
-                }
-            } else cv.text('None within 40 km ahead.', 420, 190, 30, t.dim, { font: 'bold' });
-            const l = bg.store.runs[0];
-            if (l && st.mode !== 'near') {
-                cv.text('Last', 48, 400, 22, t.dim, { font: 'bold' });
-                cv.text(l.road + '  ' + l.name + '   ' + l.avg.toFixed(1) + ' km/h', 48, 440, 28, l.avg > l.limit ? t.crit : t.text, { font: 'bold' });
-            }
+        const about = (d) => (d < 950 ? Math.max(0, Math.round(d / 50) * 50) + ' m' : km(d));
+        function drawNear(cv, t, st) {
+            const z = st.zone;
+            G.panel(cv, t, 24, 44, 1552, 468, 'Section ahead');
+            cv.text(about(st.m), 48, 260, 150, t.warn, { font: 'bold' });
+            cv.text('to the first camera', 48, 320, 28, t.dim, { font: 'bold' });
+            sign(cv, 1440, 200, 96, st.limit);
+            cv.text(z.road + '  ' + name(z), 48, 408, 38, t.text, { font: 'bold' });
+            cv.text((z.len / 1000).toFixed(1) + ' km long' + (z.parts ? ', several limits, average allowed ' + st.limit : ''), 48, 456, 28, t.dim);
         }
-        function drawSection(cv, t) {
+        function drawCamera(cv, t, cam, v) {
+            const c = cam.over ? t.crit : t.text;
+            G.panel(cv, t, 24, 44, 1552, 468, 'Camera ahead');
+            cv.text(about(cam.m), 48, 260, 150, c, { font: 'bold' });
+            cv.text(cam.over ? 'Slow down to ' + cam.limit : cam.limit ? 'Limit ' + cam.limit : 'Limit not known: the signs count', 48, 340, 40, cam.over ? t.crit : t.dim, { font: 'bold' });
+            cv.text('Now ' + G.fmt(G.hold('speed', v, 200), 0) + ' km/h', 48, 400, 34, t.text, { font: 'bold' });
+            if (cam.limit) sign(cv, 1440, 200, 96, cam.limit);
+            cv.roundRect(48, 460, 1504, 14, 7, t.track);
+            cv.roundRect(48, 460, Math.max(14, 1504 * G.clamp(cam.m / cam.reach, 0, 1)), 14, 7, c);
+        }
+        /** the trip, and what is ahead */
+        function drawHome(cv, t, st) {
+            const tr = bg.trip.state();
+            G.panel(cv, t, 24, 44, 640, 468, 'Your trip');
+            const w = cv.text(tr.avg === null ? '--' : tr.avg.toFixed(0), 48, 250, 160, t.text, { font: 'num' });
+            cv.text('km/h on average', 60 + w, 250, 28, t.dim);
+            cv.text('Distance', 48, 370, 24, t.dim, { font: 'bold' });
+            cv.text((tr.m / 1000).toFixed(1) + ' km', 48, 430, 44, t.text, { font: 'bold' });
+            cv.text('Driving time', 350, 370, 24, t.dim, { font: 'bold' });
+            const min = Math.floor(tr.ms / 60000);
+            cv.text(min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + pad(min % 60) + ' min', 350, 430, 44, t.text, { font: 'bold' });
+
+            G.panel(cv, t, 688, 44, 888, 468, 'Nearby ahead');
+            if (st.mode === 'nogps') {
+                cv.text('Waiting for the position', 712, 170, 34, t.text, { font: 'bold' });
+                cv.text('The navigation has sent none' + (st.gpsAge === null ? ' yet.' : ' for ' + mmss(st.gpsAge) + '.'), 712, 220, 26, t.dim);
+                return;
+            }
+            const row = (y, title, far, line, limit) => {
+                cv.text(title, 712, y, 24, t.dim, { font: 'bold' });
+                if (far === null) { cv.text('None within 10 km', 712, y + 62, 34, t.dim); return; }
+                cv.text(far, 712, y + 66, 52, t.text, { font: 'bold' });
+                if (line) cv.text(line, 712, y + 114, 26, t.dim);
+                if (limit) sign(cv, 1496, y + 46, 48, limit);
+            };
+            if (st.mode === 'joined') row(130, 'In a section now, not timed', km(st.left) + ' to the end', 'You came on after its first camera. ' + st.zone.road + '  ' + name(st.zone), st.limit);
+            else { const n = st.next; row(130, 'Section', n ? 'About ' + km(n.m) : null, n && n.zone.road + '  ' + name(n.zone), n && bg.tr.limit(n.zone)); }
+            cv.fillRect(712, 282, 840, 1, withAlpha(t.tick, 0.4));
+            const c = settings.get('cameras') === false ? null : bg.cams.next();
+            if (settings.get('cameras') === false) { cv.text('Fixed cameras are off', 712, 390, 30, t.dim); return; }
+            row(326, 'Fixed camera', c ? 'About ' + about(c.m) : null, c && !c.limit ? 'Limit not known' : null, c && c.limit);
+        }
+        function drawDrive(cv, t) {
             const st = bg.tr.state(steady());
-            if (st.mode === 'run') drawRun(cv, t, st); else if (st.mode === 'result') drawResult(cv, t, st.result); else drawWait(cv, t, st);
+            if (st.mode === 'run') drawRun(cv, t, st);
+            else if (bg.cam) drawCamera(cv, t, bg.cam, st.v);
+            else if (st.mode === 'result') drawResult(cv, t, st.result);
+            else if (st.mode === 'near') drawNear(cv, t, st);
+            else drawHome(cv, t, st);
+        }
+
+        /* ---------- Map ---------- */
+        const RANGES = ['5', '10', '25', '50', 'all'];
+        let zoneMap = null;
+        function drawMap(cv, t) {
+            const X = 24, Y = 44, MW = 1240, MH = G.pageBottom(cv) - 44, here = bg.tr.here, st = bg.tr.state(steady());
+            if (!zoneMap) zoneMap = new ZoneMap(DATA.zones, CAMS.cameras);         // only once the page is opened
+            const range = RANGES.indexOf(settings.get('mapRange')) < 0 ? '10' : settings.get('mapRange'), all = range === 'all' || !here;
+            const mpp = all ? 340000 / MH : Number(range) * 1000 / (MH / 2), mid = all ? MIDDLE : here;
+            const s = zoneMap.shapes(mid, mpp, MW, MH), near = !all && Number(range) <= 25;
+            cv.roundRect(X, Y, MW, MH, 10, '#141a20');
+            s.towns.forEach((p) => cv.circle(X + p[0], Y + p[1], 4, t.dim));
+            const run = st.mode === 'run' ? st.zone : null;
+            const line = (o, width, c) => o.segs.forEach((g) => cv.line(X + g[0], Y + g[1], X + g[2], Y + g[3], width, c));
+            s.zones.filter((o) => !bg.isOn(o.z)).forEach((o) => line(o, 4, withAlpha(t.dim, 0.5)));
+            s.zones.filter((o) => bg.isOn(o.z) && o.z !== run).forEach((o) => line(o, near ? 8 : 5, t.warn));
+            s.zones.filter((o) => o.z === run).forEach((o) => line(o, 10, tone(t, st.avg, st.limit, st.target)));
+            const cams = settings.get('cameras') === false ? [] : s.cams, taken = cams.map((p) => [p[0] - 11, p[1] - 11, 22, 22]);
+            // a label only where it covers neither a dot nor another label
+            const label = (str, x, y, size, c, font) => {
+                const b = [x, y - size / 2, cv.textWidth(str, size, { font }) + 6, size];
+                if (b[0] < 0 || b[0] + b[2] > MW || b[1] < 0 || b[1] + size > MH || taken.some((o) => b[0] < o[0] + o[2] && o[0] < b[0] + b[2] && b[1] < o[1] + o[3] && o[1] < b[1] + b[3])) return false;
+                taken.push(b); cv.text(str, X + x, Y + y + size * 0.36, size, c, { font });
+                return true;
+            };
+            cams.forEach((p) => { cv.circle(X + p[0], Y + p[1], near ? 11 : 6, '#ffffff'); cv.circle(X + p[0], Y + p[1], near ? 8 : 4, '#e3141b'); });
+            if (near) cams.forEach((p) => { if (p[2]) label(String(p[2]), p[0] + 15, p[1], 22, t.text, 'bold'); });
+            // a town's name right of its dot, else left, above, below, or further off among many cameras
+            s.towns.forEach((p) => {
+                const w = cv.textWidth(p[2], 20, { font: 'label' });
+                [[10, 0], [-w - 14, 0], [-w / 2, -20], [-w / 2, 20], [-w / 2, -36], [-w / 2, 36], [-w - 40, 0], [36, 0]].some((d) => label(p[2], p[0] + d[0], p[1] + d[1], 20, t.dim, 'label'));
+            });
+            if (here) {
+                const k = all ? zoneMap.spot(here, mid, mpp, MW, MH) : [MW / 2, MH / 2];
+                if (k[0] > 0 && k[0] < MW && k[1] > 0 && k[1] < MH) {
+                    const a = (here.head || 0) * Math.PI / 180, x = X + k[0], y = Y + k[1], r = all ? 13 : 20;
+                    const p = (fwd, sideways) => [x + Math.sin(a) * fwd * r + Math.cos(a) * sideways * r, y - Math.cos(a) * fwd * r + Math.sin(a) * sideways * r];
+                    if (here.head === null) cv.circle(x, y, r * 0.6, '#4c9cff');
+                    else cv.fill([p(1.2, 0), p(-0.9, 0.8), p(-0.45, 0), p(-0.9, -0.8)], '#4c9cff');
+                }
+            }
+
+            G.panel(cv, t, 1288, 44, 288, 468, 'Around you');
+            cv.text(all ? 'All of Bulgaria' : range + ' km', 1312, 128, 32, t.text, { font: 'bold' });
+            if (!here) cv.text('No position yet', 1312, 164, 22, t.warn, { font: 'bold' });
+            const i = RANGES.indexOf(range), zoom = (d) => () => { settings.set('mapRange', RANGES[G.clamp(i + d, 0, RANGES.length - 1)], 'user'); return render(); };
+            G.button(cv, t, 1312, 184, 112, 60, '+', zoom(-1), { key: 'in', busy: i === 0 });
+            G.button(cv, t, 1440, 184, 112, 60, '-', zoom(1), { key: 'out', busy: i === RANGES.length - 1 });
+            cv.roundRect(1312, 296, 40, 8, 4, t.warn); cv.text('Section', 1366, 308, 24, t.dim);
+            cv.circle(1332, 344, 11, '#ffffff'); cv.circle(1332, 344, 8, '#e3141b'); cv.text('Fixed camera', 1366, 352, 24, t.dim);
+            cv.circle(1332, 388, 9, '#4c9cff'); cv.text('You', 1366, 396, 24, t.dim);
+            cv.text('North is up', 1312, 440, 22, t.dim);
         }
 
         /* ---------- Sections ---------- */
@@ -346,8 +439,8 @@ mgu.run({
         }
         async function render() {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
-            [drawSection, drawZones, drawHistory, drawCluster][page](cv, t);
-            G.frame(cv, t, TABS, page, [bg.cam && { text: 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
+            [drawDrive, drawMap, drawZones, drawHistory, drawCluster][page](cv, t);
+            G.frame(cv, t, TABS, page, [bg.cam && (page || bg.tr.run) && { text: 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
             await ui.image('MAIN_GFX', cv);
         }
         const flip = (d) => () => { page = (page + d + TABS.length) % TABS.length; return render(); };
@@ -355,7 +448,7 @@ mgu.run({
         ui.onClick('BTN_PREV', flip(-1));
         ctx.onTab((i) => { if (i !== page) { page = i; render(); } });
         // the numbers change a few times a second: 10 frames a second are plenty (the return: ms with nothing to draw)
-        ctx.loop('MAIN', 5, async () => { await render(); return 100; });
+        ctx.loop('MAIN', 5, async () => { await render(); return page === 1 ? MAP_MS : 100; });
         render().then(() => log.info('first frame done')).catch((e) => log.warn('first render: ' + e));
     },
 });

@@ -273,4 +273,45 @@ ok('the bar stays on the screen at every size and place, and its picture has the
     ['barMapX', 'barMapY', 'barCardX', 'barCardY', 'barSize'].forEach((k) => assert(steps(k).steps.indexOf(steps(k).default) >= 0, k));
 });
 
+const { Trip, BREAK_MS } = require('../../apps/avg_speed/trip');
+ok('the trip: average over the time driven, stops left out, a new one after a long stop', () => {
+    const tr = new Trip(); let t = 0;
+    const go = (v, s) => { for (let i = 0; i < s * 5; i++) tr.add(v, t += 200); };
+    tr.add(0, t); assert.strictEqual(tr.state().avg, null);
+    go(90, 600); go(0, 300); go(50, 600);
+    const s = tr.state();
+    assert(Math.abs(s.avg - 70) < 0.1 && Math.abs(s.m - 23333) < 20 && Math.abs(s.ms - 1200000) < 1000);
+    const kept = tr.save(1e12), b = new Trip();
+    assert(b.restore(kept, 1e12 + 60000) && Math.abs(b.state().avg - 70) < 0.1);
+    assert(!new Trip().restore(kept, 1e12 + BREAK_MS) && !new Trip().restore(kept, 1e12 - 1) && !new Trip().restore({}, 1e12));
+    go(0, BREAK_MS / 1000 + 1); assert(tr.state().m > 0); go(60, 20);
+    assert(tr.state().m < 400);
+});
+
+ok('the next camera: ahead within 10 km, not behind, not on a road across, not one just passed', () => {
+    const w = new CameraWatch([[42.55, 24.5, 90, 0], [42.53, 24.5, 50, 90], [42.48, 24.5, 60, 0], [42.7, 24.5, 70, 0]]);
+    assert.strictEqual(w.next(), null);
+    w.fix({ lat: 42.5, lon: 24.5, heading: 0 }, 90, 0);
+    const c = w.next();
+    assert(c && c.limit === 90 && Math.abs(c.m - 5560) < 30);
+    w.fix({ lat: 42.5, lon: 24.5, heading: 180 }, 90, 1000);
+    assert.strictEqual(w.next().limit, 60);
+    w.fix({ lat: 42.56, lon: 24.5, heading: 0 }, 90, 2000);
+    assert.strictEqual(w.next(), null);
+});
+
+ok('the map: every section and camera on the whole country, nothing drawn outside the picture', () => {
+    const { ZoneMap, MIDDLE } = require('../../apps/avg_speed/map'), m = new ZoneMap(zones, CAMS), W = 1240, H = 468;
+    const all = m.shapes(MIDDLE, 340000 / H, W, H);
+    assert.strictEqual(all.zones.length, zones.length); assert.strictEqual(all.cams.length, CAMS.length); assert.strictEqual(all.towns.length, 20);
+    zones.forEach((z) => [5000, 25000].forEach((r) => {
+        const c = new Course(z).at((z.s0 + z.s1) / 2), s = m.shapes(c, r / (H / 2), W, H), mine = s.zones.find((o) => o.z === z);
+        assert(mine, z.id);
+        // the car, in the section, is on its line
+        const near = Math.min.apply(null, mine.segs.map((g) => { const dx = g[2] - g[0], dy = g[3] - g[1], k = Math.max(0, Math.min(1, ((W / 2 - g[0]) * dx + (H / 2 - g[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(g[0] + k * dx - W / 2, g[1] + k * dy - H / 2); }));
+        assert(near < 4, z.id + ' ' + near);
+        s.zones.forEach((o) => o.segs.forEach((g) => g.forEach((v, i) => assert(v >= -0.01 && v <= (i % 2 ? H : W) + 0.01))));
+    }));
+});
+
 console.log(n + ' checks passed');
