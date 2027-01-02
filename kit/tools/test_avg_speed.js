@@ -343,4 +343,17 @@ ok('the roads: in Bulgaria, inside the picture, and every section lies on one', 
     assert.deepStrictEqual(bad, []);
 });
 
+ok('the newer cameras: in Bulgaria, not twice, and no countdown to one without an exact place', () => {
+    const NEW = require('../../apps/avg_speed/cameras_new'), { way } = require('../../apps/avg_speed/cameras'), all = CAMS.concat(NEW);
+    assert.strictEqual(NEW.length, 29);
+    NEW.forEach((c, i) => {
+        assert(c[0] > 41.2 && c[0] < 44.3 && c[1] > 22.3 && c[1] < 28.7 && c[5] && (c[4] === 'new' || c[4] === 'axis'));
+        all.forEach((o) => assert(o === c || way({ lat: c[0], lon: c[1] }, o[0], o[1]).m > 150, c[5]));
+        const head = c[3] === null ? 0 : c[3], a = head * Math.PI / 180, w = new CameraWatch([c]), f = (m) => ({ lat: c[0] - m * Math.cos(a) / 111195, lon: c[1] - m * Math.sin(a) / 81720, heading: head });
+        w.fix(f(3000), 60, 0); assert(w.next().kind === c[4] && w.next().name === c[5]);
+        w.fix(f(280), 60, 1000); const x = w.alert(60, 1000);
+        assert(c[4] === 'axis' ? x === null : x.kind === 'new', c[5]);
+    });
+});
+
 console.log(n + ' checks passed');

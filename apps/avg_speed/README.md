@@ -19,7 +19,7 @@ shows your average so far, the speed to hold and how much to slow down so the se
   at the bottom. It shows from 1 km before a section to 20 s after it. The app's
   **Cluster** page sets its size (50 to 160 %) and moves it, over the map and without one apart, with an example on the
   cluster while the page is open; Settings has the same values, and on / off.
-- **Fixed cameras**: 80 in Bulgaria, about 20 s ahead (300 m to 1 km), on the same bar and as a badge on the app's own
+- **Cameras**: 109 places of three kinds (below), about 20 s ahead (300 m to 1 km), on the same bar and as a badge on the app's own
   screen. Can be switched off.
 
 It runs from the head unit's start, so a section is timed with the app closed too. It aims 2 km/h under the limit
@@ -39,12 +39,21 @@ the app says "not timed". Stops at a rest area count as time.
   drives every part exactly at its sign. The authorities have not published how they set it for such sections.
 - The head unit has no internet connection of its own, so the list is built into the app. New sections need a new `zones.js`.
 
-## The cameras (`cameras_bg.js`)
+## The cameras (`cameras_bg.js`, `cameras_new.js`)
 
-From OpenStreetMap, read 2026-12-22, by way of [SpeedCam](https://github.com/RomanZubriychuk/idrive7-speedcam). Not
-official and not complete, some without a known limit ("?" on the sign), and without a direction, so one for the other
-way warns too. No mobile cameras or police: Waze offers no feed an app like this may use, and its terms forbid taking
-the reports by automated means. What Waze draws itself still shows when its map is on the cluster.
+There is no public official list of all cameras in Bulgaria. What the app has, each kind in its own colour on the map:
+
+- **Fixed camera** (80, red): OpenStreetMap, read 2026-12-22, by way of [SpeedCam](https://github.com/RomanZubriychuk/idrive7-speedcam).
+  Not complete, some without a known limit, and without a direction, so one for the other way warns too. Their model isn't mapped.
+- **New site, Sofia** (21, purple): the places Sofia Municipality announced in June 2025, from its public map. Exact, but
+  whether each one is up and working isn't published, and no limits are given.
+- **AXIS, both ways** (8, teal): the AXIS Q1686-DLE, a radar camera that measures both directions without a visible
+  flash, put up since August 2026, mostly on toll gantries. The press names the towns but not the exact places, so the
+  app shows them as approximate and doesn't count down to them.
+
+Average speed cameras are the sections. Not in the app: mobile cameras (the lists the police still have online are years
+old and cover a few regions), red light cameras, the sites announced in Plovdiv and Ruse that aren't confirmed, and police
+reports: Waze offers no feed an app like this may use.
 
 Roads on the map (`roads_bg.js`), road course, limits and cameras: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
 

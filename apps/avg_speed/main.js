@@ -28,7 +28,13 @@ const { ClusterBar, view, paint, part, place, AREA, EXAMPLE } = require('./clust
 const { Trip } = require('./trip');
 const { ZoneMap, MIDDLE } = require('./map');
 const DATA = require('./zones');
-const CAMS = require('./cameras_bg');
+const CAMS = { cameras: require('./cameras_bg').cameras.concat(require('./cameras_new')) };
+// what each kind of camera is called, its colour on the map, and what to know about it
+const KINDS = {
+    fixed: { name: 'Fixed camera', dot: '#e3141b', note: null },
+    new: { name: 'New site, Sofia', dot: '#8a4bff', note: 'May not work yet' },
+    axis: { name: 'AXIS, both ways', dot: '#12a5a5', note: 'Place approximate' },
+};
 
 const W = 1600, H = 520;
 const GO = '#2fd27a';
@@ -155,7 +161,7 @@ async function background(bg) {
         self.trip = self.demo ? new Trip() : real;          // the demo's own, the real one waits cams.reset(); wire();
     });
     bar.start();
-    log.info(DATA.zones.length + ' sections (' + DATA.source + ', ' + DATA.date + '), ' + CAMS.cameras.length + ' fixed cameras');
+    log.info(DATA.zones.length + ' sections (' + DATA.source + ', ' + DATA.date + '), ' + CAMS.cameras.length + ' cameras');
     return self;
 }
 
@@ -240,7 +246,7 @@ mgu.run({
         }
         function drawCamera(cv, t, cam, v) {
             const c = cam.over ? t.crit : t.text;
-            G.panel(cv, t, 24, 44, 1552, 468, 'Camera ahead');
+            G.panel(cv, t, 24, 44, 1552, 468, cam.kind === 'new' ? 'New camera site ahead, may not work yet' : 'Camera ahead');
             cv.text(about(cam.m), 48, 260, 150, c, { font: 'bold' });
             cv.text(cam.over ? 'Slow down to ' + cam.limit : cam.limit ? 'Limit ' + cam.limit : 'Limit not known: the signs count', 48, 340, 40, cam.over ? t.crit : t.dim, { font: 'bold' });
             cv.text('Now ' + G.fmt(G.hold('speed', v, 200), 0) + ' km/h', 48, 400, 34, t.text, { font: 'bold' });
@@ -277,8 +283,9 @@ mgu.run({
             else { const n = st.next; row(130, 'Section', n ? 'About ' + km(n.m) : null, n && n.zone.road + '  ' + name(n.zone), n && bg.tr.limit(n.zone)); }
             cv.fillRect(712, 282, 840, 1, withAlpha(t.tick, 0.4));
             const c = settings.get('cameras') === false ? null : bg.cams.next();
-            if (settings.get('cameras') === false) { cv.text('Fixed cameras are off', 712, 390, 30, t.dim); return; }
-            row(326, 'Fixed camera', c ? 'About ' + about(c.m) : null, c && !c.limit ? 'Limit not known' : null, c && c.limit);
+            if (settings.get('cameras') === false) { cv.text('Cameras are off', 712, 390, 30, t.dim); return; }
+            row(326, c ? KINDS[c.kind].name : 'Camera', c ? (c.kind === 'axis' ? 'Around ' + Math.max(1, Math.round(c.m / 1000)) + ' km' : 'About ' + about(c.m)) : null,
+                c && [c.name, KINDS[c.kind].note, c.limit ? null : 'Limit not known'].filter(Boolean).join('.  '), c && c.limit);
         }
         function drawDrive(cv, t) {
             const st = bg.tr.state(steady());
@@ -328,13 +335,16 @@ mgu.run({
         /** what was tapped, in the side panel from y down */
         function drawPicked(cv, t, y, here) {
             const i = Number(M.sel.slice(1)), cam = M.sel[0] === 'c', c = cam ? CAMS.cameras[i] : null, z = cam ? null : DATA.zones[i];
+            const kind = cam ? KINDS[c[4] || 'fixed'] : null;
             const p = cam ? { lat: c[0], lon: c[1] } : M.map.start(i), limit = cam ? c[2] : bg.tr.limit(z);
-            cv.text(cam ? 'Fixed camera' : 'Section ' + z.road, 1312, y, 26, t.text, { font: 'bold' });
+            cv.text(cam ? kind.name : 'Section ' + z.road, 1312, y, 26, t.text, { font: 'bold' });
             if (limit) sign(cv, 1512, y + 52, 38, limit);
             const far = here ? about(way(here, p.lat, p.lon).m) : null;
             if (cam) {
                 if (!limit) cv.text('Limit not known', 1312, y + 38, 22, t.dim);
-                if (far) { cv.text(far, 1312, y + 88, 34, t.text, { font: 'bold' }); cv.text('from you', 1312, y + 118, 22, t.dim); }
+                if (far) { cv.text(far, 1312, y + 82, 34, t.text, { font: 'bold' }); cv.text('from you', 1312, y + 110, 22, t.dim); }
+                if (c[5]) { const q = c[5].indexOf(', '); cv.text(q < 0 ? c[5] : c[5].slice(0, q), 1312, y + 138, 20, t.dim); if (q > 0) cv.text(c[5].slice(q + 2), 1312, y + 162, 20, t.dim); }
+                if (kind.note && M.hits.length < 2) cv.text(kind.note, 1312, y + 192, 20, t.warn);
             } else {
                 cv.text((z.len / 1000).toFixed(1) + ' km long', 1312, y + 38, 22, t.dim);
                 if (far) { cv.text(far, 1312, y + 80, 32, t.text, { font: 'bold' }); cv.text('to its start', 1312, y + 106, 22, t.dim); }
@@ -369,7 +379,7 @@ mgu.run({
                 return true;
             };
             cams.filter((p) => 'c' + p[3] === M.sel).forEach((p) => { cv.circle(X + p[0], Y + p[1], near ? 22 : 15, '#ffffff'); cv.circle(X + p[0], Y + p[1], near ? 17 : 11, '#141a20'); });
-            cams.forEach((p) => { cv.circle(X + p[0], Y + p[1], near ? 11 : 6, '#ffffff'); cv.circle(X + p[0], Y + p[1], near ? 8 : 4, '#e3141b'); });
+            cams.forEach((p) => { cv.circle(X + p[0], Y + p[1], near ? 11 : 6, '#ffffff'); cv.circle(X + p[0], Y + p[1], near ? 8 : 4, KINDS[CAMS.cameras[p[3]][4] || 'fixed'].dot); });
             if (near) cams.forEach((p) => { if (p[2]) label(String(p[2]), p[0] + 15, p[1], 22, t.text, 'bold'); });
             // a town's name right of its dot, else left, above, below, or further off among many cameras
             s.towns.forEach((p) => {
@@ -398,10 +408,10 @@ mgu.run({
             if (!here) cv.text('No position yet', 1312, 250, 24, t.warn, { font: 'bold' });
             else if (M.at) G.button(cv, t, 1312, 216, 240, 52, 'Back to the car', () => { M.at = null; return render(); }, { key: 'car', primary: true });
             if (M.sel) { drawPicked(cv, t, 310, here); return; }
-            cv.roundRect(1312, 306, 40, 8, 4, t.warn); cv.text('Section', 1366, 318, 24, t.dim);
-            cv.circle(1332, 354, 11, '#ffffff'); cv.circle(1332, 354, 8, '#e3141b'); cv.text('Fixed camera', 1366, 362, 24, t.dim);
-            cv.circle(1332, 398, 9, '#4c9cff'); cv.text('You', 1366, 406, 24, t.dim);
-            cv.text(cv.own ? 'Tap one for its limit' : 'North is up', 1312, 456, 22, t.dim);
+            cv.roundRect(1312, 302, 40, 8, 4, t.warn); cv.text('Section', 1366, 314, 22, t.dim);
+            Object.keys(KINDS).forEach((k, n) => { const ky = 342 + n * 34; cv.circle(1332, ky, 11, '#ffffff'); cv.circle(1332, ky, 8, KINDS[k].dot); cv.text(KINDS[k].name, 1366, ky + 8, 22, t.dim); });
+            cv.circle(1332, 444, 9, '#4c9cff'); cv.text('You', 1366, 452, 22, t.dim);
+            cv.text(cv.own ? 'Tap one for its limit' : 'North is up', 1312, 488, 20, t.dim);
         }
 
         /* ---------- Sections ---------- */
