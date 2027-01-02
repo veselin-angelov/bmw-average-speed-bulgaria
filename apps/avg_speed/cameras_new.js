@@ -6,7 +6,7 @@
  * new:  the 21 sites Sofia Municipality announced in June 2025 for new speed cameras (its public map). Exact places;
  *       whether each one is up and working isn't published.
  * axis: AXIS Q1686-DLE, put up since August 2026: named in the press (flagman.bg and others)
- *       without an exact place, so the point here can be a kilometre or more off: shown, never counted down to.
+ *       without an exact place, so the point here can be a kilometre or more off: the app warns of the area, without a distance.
  */
 module.exports = [
     [42.64764, 23.395793, null, 140, "new", "Sofia, Tsarigradsko shose, METRO"],

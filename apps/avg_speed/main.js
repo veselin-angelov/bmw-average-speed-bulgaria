@@ -254,6 +254,15 @@ mgu.run({
             cv.roundRect(48, 460, 1504, 14, 7, t.track);
             cv.roundRect(48, 460, Math.max(14, 1504 * G.clamp(cam.m / cam.reach, 0, 1)), 14, 7, c);
         }
+        /** a camera known only by its area: no distance, as that would be made up */
+        function drawArea(cv, t, cam, v) {
+            G.panel(cv, t, 24, 44, 1552, 468, 'AXIS camera, measures both directions');
+            cv.text('In this area', 48, 240, 130, cam.over ? t.crit : t.warn, { font: 'bold' });
+            cv.text('Place approximate: it may stand before or after here', 48, 310, 32, t.dim, { font: 'bold' });
+            cv.text(cam.over ? 'Slow down to ' + cam.limit : cam.limit ? 'Limit ' + cam.limit : 'Limit not known: the signs count', 48, 380, 40, cam.over ? t.crit : t.text, { font: 'bold' });
+            cv.text('Now ' + G.fmt(G.hold('speed', v, 200), 0) + ' km/h', 48, 440, 34, t.text, { font: 'bold' });
+            if (cam.limit) sign(cv, 1440, 200, 96, cam.limit);
+        }
         /** the trip, and what is ahead */
         function drawHome(cv, t, st) {
             const tr = bg.trip.state();
@@ -284,13 +293,13 @@ mgu.run({
             cv.fillRect(712, 282, 840, 1, withAlpha(t.tick, 0.4));
             const c = settings.get('cameras') === false ? null : bg.cams.next();
             if (settings.get('cameras') === false) { cv.text('Cameras are off', 712, 390, 30, t.dim); return; }
-            row(326, c ? KINDS[c.kind].name : 'Camera', c ? (c.kind === 'axis' ? 'Around ' + Math.max(1, Math.round(c.m / 1000)) + ' km' : 'About ' + about(c.m)) : null,
+            row(326, c ? KINDS[c.kind].name : 'Camera', c ? (c.area ? 'In this area' : c.kind === 'axis' ? 'Around ' + Math.max(1, Math.round(c.m / 1000)) + ' km' : 'About ' + about(c.m)) : null,
                 c && [c.name, KINDS[c.kind].note, c.limit ? null : 'Limit not known'].filter(Boolean).join('.  '), c && c.limit);
         }
         function drawDrive(cv, t) {
             const st = bg.tr.state(steady());
             if (st.mode === 'run') drawRun(cv, t, st);
-            else if (bg.cam) drawCamera(cv, t, bg.cam, st.v);
+            else if (bg.cam) (bg.cam.area ? drawArea : drawCamera)(cv, t, bg.cam, st.v);
             else if (st.mode === 'result') drawResult(cv, t, st.result);
             else if (st.mode === 'near') drawNear(cv, t, st);
             else drawHome(cv, t, st);
@@ -512,7 +521,7 @@ mgu.run({
         async function render() {
             const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
             [drawDrive, drawMap, drawZones, drawHistory, drawCluster][page](cv, t);
-            G.frame(cv, t, TABS, page, [bg.cam && (page || bg.tr.run) && { text: 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
+            G.frame(cv, t, TABS, page, [bg.cam && (page || bg.tr.run) && { text: bg.cam.area ? 'AXIS camera nearby' : 'Camera ' + Math.round(bg.cam.m / 50) * 50 + ' m' }, bg.demo && { text: 'DEMO' }]);
             await ui.image('MAIN_GFX', cv);
         }
         const flip = (d) => () => { mapHome(); page = (page + d + TABS.length) % TABS.length; return render(); };

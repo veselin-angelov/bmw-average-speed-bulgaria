@@ -18,7 +18,7 @@ shows your average so far, the speed to hold and how much to slow down so the se
   [Maps on cluster](https://github.com/robertnisipeanu/idrive-apps) shows it there. Needs its `cluster-render`, which
   the Store installs with the app.
 - **Cameras**: 109 places in Bulgaria on the map and the same bar: fixed ones from OpenStreetMap, Sofia's announced new
-  sites, and the new AXIS cameras (approximate places).
+  sites, and the new AXIS cameras (approximate places, so a warning for the area without a distance).
 
 It runs from the head unit's start, so a section is timed with the app closed too. It aims 2 km/h under the limit
 (Settings). It never advises more than the limit where you are, and in a tunnel it carries on from the car's speed.

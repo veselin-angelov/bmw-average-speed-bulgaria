@@ -29,6 +29,10 @@ const L = { literal: true };
 
 /** What the bar shows for the tracker's state and a camera ahead (cameras.js), or null. */
 function view(st, cam) {
+    if (cam && cam.area) {
+        return { kind: 'area', limit: cam.limit, title: 'AXIS camera', big: 'Nearby', word: true, c: cam.over ? HOT : AMBER,
+            side: cam.over ? 'Slow down' : 'Watch speed', left: 'Place approximate', f: null };
+    }
     if (cam) {
         return { kind: 'camera', limit: cam.limit, big: dist(cam.m), title: 'Camera', c: cam.over ? HOT : WHITE,
             side: cam.over ? 'Slow down' : '', f: Math.min(1, cam.m / cam.reach) };
@@ -75,11 +79,11 @@ function paint(cv, v, kind) {
     sign(cv, 20 + r, H / 2, r, v.limit);
     const split = wide ? 380 : 285;
     cv.text(v.title, x0, wide ? 34 : 38, 22, GREY, L);
-    fit(cv, v.big, x0, wide ? 92 : 104, wide ? 60 : 62, (v.side || v.slow ? split - 14 : right) - x0, v.c, { font: 'num' });
+    fit(cv, v.big, x0, wide ? 92 : 104, wide ? 60 : 62, (v.side || v.slow ? split - 14 : right) - x0, v.c, { font: v.word ? 'bold' : 'num' });
     const two = !!v.slow || !!v.left;
     if (v.side) fit(cv, v.side, split, two ? (wide ? 50 : 56) : (wide ? 80 : 90), 36, right - split - (v.slow && wide ? 84 : 0), v.c === GO ? WHITE : v.c);
     if (v.slow) cv.text(v.slow, right, wide ? 50 : 100, wide ? 36 : 40, v.c, { font: 'bold', align: 'right', literal: true });
-    if (v.left) cv.text(v.left, split, wide ? 90 : 100, 26, GREY, L);
+    if (v.left) fit(cv, v.left, split, wide ? 90 : 100, 26, right - split, GREY, { font: 'label' });
     if (bar) {
         const y = H - 22, w = right - x0;
         cv.roundRect(x0, y, w, 8, 4, TRACK);

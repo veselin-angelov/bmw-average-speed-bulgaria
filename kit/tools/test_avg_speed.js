@@ -343,7 +343,7 @@ ok('the roads: in Bulgaria, inside the picture, and every section lies on one', 
     assert.deepStrictEqual(bad, []);
 });
 
-ok('the newer cameras: in Bulgaria, not twice, and no countdown to one without an exact place', () => {
+ok('the newer cameras: in Bulgaria, not twice, and one without an exact place warns of its area, never with a distance', () => {
     const NEW = require('../../apps/avg_speed/cameras_new'), { way } = require('../../apps/avg_speed/cameras'), all = CAMS.concat(NEW);
     assert.strictEqual(NEW.length, 29);
     NEW.forEach((c, i) => {
@@ -352,8 +352,23 @@ ok('the newer cameras: in Bulgaria, not twice, and no countdown to one without a
         const head = c[3] === null ? 0 : c[3], a = head * Math.PI / 180, w = new CameraWatch([c]), f = (m) => ({ lat: c[0] - m * Math.cos(a) / 111195, lon: c[1] - m * Math.sin(a) / 81720, heading: head });
         w.fix(f(3000), 60, 0); assert(w.next().kind === c[4] && w.next().name === c[5]);
         w.fix(f(280), 60, 1000); const x = w.alert(60, 1000);
-        assert(c[4] === 'axis' ? x === null : x.kind === 'new', c[5]);
+        assert(c[4] === 'axis' ? x.area && x.m === null && x.kind === 'axis' : x.kind === 'new' && !x.area && x.m > 200, c[5]);
     });
+});
+
+ok('the area of an AXIS camera: once for 15 s from any side, again only after leaving, behind an exact camera, old without a position', () => {
+    const { view, draw } = require('../../apps/avg_speed/cluster'), row = [42.5, 24.5, 50, 0, 'axis', 'X'];
+    const at = (n, h) => ({ lat: 42.5 + n / 111195, lon: 24.5, heading: h });
+    const w = new CameraWatch([row]), run = (from, to, h, t, v) => { const got = []; for (let m = from; h ? m > to : m < to; m += (h ? -1 : 1) * v / 3.6, t += 1000) { w.fix(at(m, h), v, t); const a = w.alert(v, t); if (a) got.push([m, a, w.next()]); } return { got, t }; };
+    const a = run(-4000, 2000, 0, 0, 72);
+    assert(Math.abs(a.got[0][0] + 1500) <= 20 && a.got.length >= 15 && a.got.length <= 17 && a.got.every((g) => g[1].over && g[1].area && g[2].area));
+    const b = run(2000, -2400, 180, a.t, 72); assert.strictEqual(b.got.length, 0);          // turned round inside 2.5 km
+    const c = run(-2400, -3000, 180, b.t, 72), d = run(-3000, 0, 0, c.t, 40); assert(d.got.length >= 15 && !d.got[0][1].over);
+    const x = new CameraWatch([row]); x.fix(at(-1000, 90), 50, 0); assert.strictEqual(x.alert(50, 0), null);       // across its road
+    x.fix(at(-1000, 0), 50, 1000); assert(x.alert(50, 1000).area); assert.strictEqual(x.alert(50, 7000), null);
+    const y = new CameraWatch([row, [42.5 - 800 / 111195, 24.5, 90, 0]]); y.fix(at(-1100, 0), 72, 0);
+    assert(!y.alert(72, 0).area && y.alert(72, 0).limit === 90);
+    const v = view({ mode: 'idle' }, a.got[0][1]); assert(v.kind === 'area' && !/\d/.test(v.big + v.left + v.side)); ['map', 'panel'].forEach((k) => draw(v, k));
 });
 
 console.log(n + ' checks passed');

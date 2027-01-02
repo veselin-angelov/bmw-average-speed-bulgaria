@@ -19,7 +19,7 @@ shows your average so far, the speed to hold and how much to slow down so the se
   at the bottom. It shows from 1 km before a section to 20 s after it. The app's
   **Cluster** page sets its size (50 to 160 %) and moves it, over the map and without one apart, with an example on the
   cluster while the page is open; Settings has the same values, and on / off.
-- **Cameras**: 109 places of three kinds (below), about 20 s ahead (300 m to 1 km), on the same bar and as a badge on the app's own
+- **Cameras**: 109 places of three kinds (below), about 20 s ahead (300 m to 1 km; AXIS cameras by area), on the same bar and as a badge on the app's own
   screen. Can be switched off.
 
 It runs from the head unit's start, so a section is timed with the app closed too. It aims 2 km/h under the limit
@@ -49,10 +49,14 @@ There is no public official list of all cameras in Bulgaria. What the app has, e
   whether each one is up and working isn't published, and no limits are given.
 - **AXIS, both ways** (8, teal): the AXIS Q1686-DLE, a radar camera that measures both directions without a visible
   flash, put up since August 2026, mostly on toll gantries. The press names the towns but not the exact places, so the
-  app shows them as approximate and doesn't count down to them.
+  app shows them as approximate. About 1.5 km from that point, from any side, it warns for 15 s that one is in this area
+  (Drive page, a badge on the others, the cluster bar), with the limit where it is known and "Slow down" over it, and never
+  a distance. The camera can still come later than that, or before it. Named in the press but left out, as no source says
+  where they stand: Tsarna Matsa, Ruse and Burgas at the cemetery park.
 
 Average speed cameras are the sections. Not in the app: mobile cameras (the lists the police still have online are years
-old and cover a few regions), red light cameras, the sites announced in Plovdiv and Ruse that aren't confirmed, and police
+old and cover a few regions), red light cameras, the sites announced in Plovdiv, Ruse, Haskovo
+and Veliko Tarnovo province that aren't confirmed or have no exact place, and police
 reports: Waze offers no feed an app like this may use.
 
 Roads on the map (`roads_bg.js`), road course, limits and cameras: (c) OpenStreetMap contributors, ODbL, by way of Overture Maps.
